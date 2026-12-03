@@ -1,5 +1,5 @@
 """Keeps the database in step with Discord: channels, members, Soapers and restrictions.
-Also has .helpee, .note, .leaderboard, .soaplimit and .importhistory."""
+Also has .helpee, .note, .leaderboard, .topusers, .soaplimit and .importhistory."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -671,6 +671,78 @@ class TrackingCog(commands.Cog):
                 parts.append(f"{lotteries:,} lotter{'ies' if lotteries != 1 else 'y'} ({lotteries / total_soaps:.0%})")
             footer = " · ".join(parts)
             embed.set_footer(text=footer)
+        await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+    @command_with_perms(
+        min_role="Soaper",
+        name="topusers",
+        aliases=["tophelpees", "helpeeboard", "mostsoaps"],
+        help="Users with the most SOAPs: .topusers [all|year|month|week|today]",
+    )
+    async def topusers(
+        self,
+        ctx,
+        period: BridgeOption(
+            str,
+            "Time period",
+            choices=["all", "year", "month", "week", "today"],
+            required=False,
+        ) = "all",
+    ):
+        if not db.enabled():
+            return await ctx.respond("The database isn't set up.", ephemeral=True)
+        period = (period or "all").lower()
+        if period not in LEADERBOARD_PERIODS:
+            return await ctx.respond(
+                f"`{period}` isn't a period. Use one of: {', '.join(f'`{p}`' for p in LEADERBOARD_PERIODS)}.",
+                ephemeral=True,
+            )
+        label, days = LEADERBOARD_PERIODS[period]
+        since = (records.now() - timedelta(days=days)) if days else datetime(2000, 1, 1)
+        try:
+            rows = await db.fetchall(
+                """SELECT t.user_id, COUNT(*) AS soaps, SUM(t.outcome = 'lottery') AS lotteries,
+                          MAX(t.completed_at) AS last_at, u.username
+                   FROM transfers t LEFT JOIN users u ON u.user_id = t.user_id
+                   WHERE t.kind = 'SOAP' AND t.completed_at >= %s
+                   GROUP BY t.user_id, u.username
+                   ORDER BY soaps DESC, last_at DESC
+                   LIMIT %s""",
+                (since, LEADERBOARD_SIZE),
+            )
+            totals = await db.fetchone(
+                """SELECT COUNT(*) AS soaps, COUNT(DISTINCT user_id) AS users, SUM(outcome = 'lottery') AS lotteries
+                   FROM transfers WHERE kind = 'SOAP' AND completed_at >= %s""",
+                (since,),
+            )
+        except Exception as e:
+            return await ctx.respond(f"Could not read the database: {e}", ephemeral=True)
+
+        medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+        guild = getattr(ctx, "guild", None)
+        lines = []
+        for rank, r in enumerate(rows, 1):
+            soaps, lotteries = int(r["soaps"] or 0), int(r["lotteries"] or 0)
+            bits = [f"**{soaps:,}** SOAP{'s' if soaps != 1 else ''}"]
+            if lotteries:
+                bits.append(f"{lotteries} lotter{'ies' if lotteries != 1 else 'y'}")
+            member = guild.get_member(r["user_id"]) if guild else None
+            name = discord.utils.escape_markdown(member.name if member else (r["username"] or str(r["user_id"])))
+            lines.append(f"{medals.get(rank, f'**{rank}.**')} **{name}** · " + " · ".join(bits))
+
+        embed = discord.Embed(
+            title=f"📦 Most SOAPs · {label}",
+            description="\n".join(lines) or "No SOAPs recorded in this period.",
+            color=discord.Color.gold(),
+        )
+        total_soaps = int(totals["soaps"] or 0) if totals else 0
+        if total_soaps:
+            users = int(totals["users"] or 0)
+            parts = [f"{total_soaps:,} SOAP{'s' if total_soaps != 1 else ''}", f"{users:,} user{'s' if users != 1 else ''}"]
+            lotteries = int(totals["lotteries"] or 0)
+            if lotteries:
+                parts.append(f"{lotteries:,} lotter{'ies' if lotteries != 1 else 'y'} ({lotteries / total_soaps:.0%})")
+            embed.set_footer(text=" · ".join(parts))
         await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @command_with_perms(
