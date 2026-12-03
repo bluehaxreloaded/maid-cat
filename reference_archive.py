@@ -70,7 +70,7 @@ class ReferenceArchive(commands.Cog):
     @command_with_perms(
         allowed_roles=["Developer"],
         name="importarchive",
-        help="One-time import: save every channel in a category to an archive. .importarchive reference|staff <category ID>",
+        help="Save every channel in a category to an archive: .importarchive reference|staff <category>",
     )
     async def importarchive(
         self,
