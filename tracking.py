@@ -620,7 +620,7 @@ class TrackingCog(commands.Cog):
                 (self.bot.user.id, since),
             )
             totals = await db.fetchone(
-                """SELECT COUNT(*) AS soaps, SUM(soaper_id = %s) AS auto
+                """SELECT COUNT(*) AS soaps, SUM(soaper_id = %s) AS auto, SUM(outcome = 'lottery') AS lotteries
                    FROM transfers WHERE kind = 'SOAP' AND completed_at >= %s""",
                 (self.bot.user.id, since),
             )
@@ -666,6 +666,9 @@ class TrackingCog(commands.Cog):
             auto = int(totals["auto"] or 0)
             if auto:
                 parts.append(f"{auto:,} auto-approved")
+            lotteries = int(totals["lotteries"] or 0)
+            if lotteries:
+                parts.append(f"{lotteries:,} lotter{'ies' if lotteries != 1 else 'y'} ({lotteries / total_soaps:.0%})")
             footer = " · ".join(parts)
             embed.set_footer(text=footer)
         await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
