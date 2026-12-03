@@ -92,7 +92,10 @@ class _Summary:
         self.closed_by = None
         self.closed_at = None
 
-        soaper_role = guild.get_role(SOAPER_ROLE_ID) if SOAPER_ROLE_ID else None
+        # Staff and Developers are listed with the Soapers, even if their roles sit below the Soaper role
+        team_roles = [guild.get_role(SOAPER_ROLE_ID) if SOAPER_ROLE_ID else None]
+        team_roles += [discord.utils.get(guild.roles, name=name) for name in ("Staff", "Developer")]
+        team_roles = [r for r in team_roles if r]
         speakers = Counter()
         self.people = {}
         for m in messages:
@@ -101,15 +104,16 @@ class _Summary:
             speakers[m.author.id] += 1
             self.people[m.author.id] = m.author
         self.soapers, self.others = [], []
+        self.team_tags = {}  # user id -> their highest role, shown as their tag
         for uid, count in speakers.most_common():
             if uid == self.helpee_id:
                 continue
             member = guild.get_member(uid)
-            if member and soaper_role and _has_role_or_higher(member, soaper_role):
+            if member and any(_has_role_or_higher(member, r) for r in team_roles):
                 self.soapers.append((self.people[uid], count))
+                self.team_tags[uid] = member.top_role
             else:
                 self.others.append((self.people[uid], count))
-        self.soaper_ids = {u.id for u, _ in self.soapers}
         self.helpee_messages = speakers.get(self.helpee_id, 0)
 
         for note in case_notes(channel):
@@ -671,8 +675,10 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
                 tag = '<span class="tag">BOT</span>'
             elif author.id == summary.helpee_id:
                 tag = '<span class="tag helpee">HELPEE</span>'
-            elif author.id in summary.soaper_ids:
-                tag = '<span class="tag soaper">SOAPER</span>'
+            elif author.id in summary.team_tags:
+                role = summary.team_tags[author.id]
+                bg = f' style="background:{role.color}"' if role.color.value else ""
+                tag = f'<span class="tag soaper"{bg}>{_esc(role.name.upper())}</span>'
             color = getattr(author, "color", None)
             style = f' style="color:{color}"' if color is not None and getattr(color, "value", 0) else ""
             gutter = f'<div class="gutter"><img class="avatar" src="{_esc(_avatar(author))}" alt="" loading="lazy"></div>'
