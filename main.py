@@ -23,6 +23,7 @@ bot.load_extension("soap_helper")
 bot.load_extension("inactivity")
 bot.load_extension("serial")
 bot.load_extension("tracking")
+bot.load_extension("reference_archive")
 bot.load_extension("status")
 
 

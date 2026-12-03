@@ -318,6 +318,7 @@ h1{margin:0 0 4px;font-size:22px;color:var(--head)}
 .card{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
 .card h2{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .card .big{font-size:16px;color:var(--head);font-weight:600;overflow-wrap:anywhere}
+.card.notes{grid-column:1/-1}
 .card ul{margin:0;padding-left:18px}.card li{margin:2px 0;overflow-wrap:anywhere}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
 .pill.done{background:#23a55a33;color:var(--done)}.pill.no{background:#f0b23233;color:var(--issue)}
@@ -543,7 +544,8 @@ def _render_attachments(m: discord.Message, images: dict[int, str]) -> str:
 
 
 async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summary, reason: str,
-                     archived_at: datetime | None, helpee, images: dict[int, str]) -> str:
+                     archived_at: datetime | None, helpee, images: dict[int, str],
+                     notes: str | None = None, saved_by=None, deleting: bool = True) -> str:
     res = _Resolver(bot, channel.guild, messages)
     by_id = {m.id: m for m in messages}
     now = datetime.now(timezone.utc)
@@ -583,10 +585,30 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
         if closed_text:
             closed_line += f" by {closed_text}"
         timeline.append(closed_line + "</li>")
-    timeline.append(f"<li>Deleted {_time_span(_ts(now))}" + ("" if reason == TIMER_REASON else f" ({_esc(reason)})") + "</li>")
+    if deleting:
+        timeline.append(f"<li>Deleted {_time_span(_ts(now))}" + ("" if reason == TIMER_REASON else f" ({_esc(reason)})") + "</li>")
+    else:
+        timeline.append(f"<li>{_esc(reason[0].upper() + reason[1:])} {_time_span(_ts(now))}"
+                        + (f" by {_esc(saved_by.display_name)}" if saved_by else "") + "</li>")
+    notes_card = (
+        f'<div class="card notes"><h2>Notes</h2><div>{_esc(notes).replace(chr(10), "<br>")}</div></div>' if notes else ""
+    )
 
-    cards = f"""
+    if summary.kind == "Channel":  # not a SOAP or NNID channel, so only who spoke and when
+        speakers = "".join(
+            f"<li>{_esc(u.display_name)} <span class=\"sub\">{u.id} · {c} msg{'s' if c != 1 else ''}</span></li>"
+            for u, c in summary.soapers + summary.others
+        ) or "<li>None</li>"
+        cards = f"""
 <div class="grid">
+  {notes_card}
+  <div class="card"><h2>Timeline</h2><ul>{"".join(timeline)}</ul></div>
+  <div class="card"><h2>Who spoke</h2><ul>{speakers}</ul><div class="sub">{len(messages)} messages</div></div>
+</div>"""
+    else:
+        cards = f"""
+<div class="grid">
+  {notes_card}
   <div class="card"><h2>Helpee</h2><div class="big">{helpee_name}</div><div class="sub">ID {summary.helpee_id or "unknown"}</div></div>
   <div class="card"><h2>Status</h2><div class="big">{status}</div><div class="sub">{len(messages)} messages, {summary.helpee_messages} from the helpee</div></div>
   <div class="card"><h2>Timeline</h2><ul>{"".join(timeline)}</ul></div>
@@ -672,13 +694,14 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
 {cards}
 </div></header>
 <main class="wrap">{"".join(rows) or '<p class="sub" style="padding:16px">No messages.</p>'}</main>
-<footer>Saved by {_esc(bot.user.name)} before the channel was deleted. Times are shown in your local time zone.</footer>
+<footer>Saved by {_esc(bot.user.name)}{" before the channel was deleted" if deleting else ""}. Times are shown in your local time zone.</footer>
 <script>{JS}</script>
 </body></html>"""
 
 
 def build_embed(channel: discord.TextChannel, messages, summary: _Summary, reason: str,
-                archived_at: datetime | None, helpee) -> discord.Embed:
+                archived_at: datetime | None, helpee,
+                notes: str | None = None, saved_by=None, deleting: bool = True) -> discord.Embed:
     done_word = "NNID Transfer" if summary.kind == "NNID" else "SOAP"
     if summary.completions:
         color = discord.Color.green()
@@ -690,9 +713,24 @@ def build_embed(channel: discord.TextChannel, messages, summary: _Summary, reaso
     embed = discord.Embed(
         title=f"📜 {summary.kind} Channel Transcript" if summary.kind != "Channel" else "📜 Channel Transcript",
         description=f"`#{channel.name}`" + ("" if reason == TIMER_REASON else f"\n{reason[0].upper()}{reason[1:]}."),
-        color=color,
+        color=color if summary.kind != "Channel" else discord.Color.blurple(),
         timestamp=datetime.now(timezone.utc),
     )
+    if notes:
+        embed.add_field(name="📌 Notes", value=notes[:1024], inline=False)
+    if summary.kind == "Channel":  # not a SOAP or NNID channel, so only who spoke and when
+        timeline = [f"Opened <t:{_ts(channel.created_at)}:f>"]
+        timeline.append(f"Saved <t:{_ts(datetime.now(timezone.utc))}:f>" + (f" by <@{saved_by.id}>" if saved_by else ""))
+        embed.add_field(name="🕒 Timeline", value="\n".join(timeline), inline=False)
+        embed.add_field(
+            name="💬 Who Spoke",
+            value=_clip_lines([f"<@{u.id}> `{u.name}` · {c} msg{'s' if c != 1 else ''}"
+                               for u, c in summary.soapers + summary.others]),
+            inline=False,
+        )
+        embed.add_field(name="📝 Messages", value=str(len(messages)), inline=False)
+        embed.set_footer(text=f"Channel ID: {channel.id}")
+        return embed
     if helpee:
         embed.set_author(name=helpee.name, icon_url=_avatar(helpee))
     uid = summary.helpee_id
@@ -717,7 +755,10 @@ def build_embed(channel: discord.TextChannel, messages, summary: _Summary, reaso
         elif summary.closed_by:
             line += f" by <@{summary.closed_by.id}>"
         timeline.append(line)
-    timeline.append(f"Deleted <t:{_ts(datetime.now(timezone.utc))}:f>")
+    if deleting:
+        timeline.append(f"Deleted <t:{_ts(datetime.now(timezone.utc))}:f>")
+    else:
+        timeline.append(f"Saved <t:{_ts(datetime.now(timezone.utc))}:f>" + (f" by <@{saved_by.id}>" if saved_by else ""))
     embed.add_field(name="🕒 Timeline", value="\n".join(timeline), inline=False)
 
     embed.add_field(
@@ -757,13 +798,19 @@ def _filename(channel: discord.TextChannel) -> str:
     return f"{base or 'channel'}-{channel.id}.html"
 
 
-async def send_transcript(bot, channel: discord.TextChannel, reason: str, archived_at: datetime | None = None) -> bool:
+async def send_transcript(bot, channel: discord.TextChannel, reason: str, archived_at: datetime | None = None,
+                          *, target_id: int | None = None, notes: str | None = None, saved_by=None,
+                          deleting: bool = True) -> bool:
     """Post an HTML transcript and summary of a channel to the transcript channel. Returns True if sent.
-    Never raises, so a failure here never stops the channel from being deleted."""
-    if not TRANSCRIPT_CHANNEL_ID:
+    Never raises, so a failure here never stops the channel from being deleted.
+    For a channel that's kept (deleting=False), pass the channel to post to as target_id, plus any notes
+    and who saved it."""
+    target_id = target_id or TRANSCRIPT_CHANNEL_ID
+    if not target_id:
         return False
+    extra = {"notes": notes, "saved_by": saved_by, "deleting": deleting}
     try:
-        target = bot.get_channel(TRANSCRIPT_CHANNEL_ID) or await bot.fetch_channel(TRANSCRIPT_CHANNEL_ID)
+        target = bot.get_channel(target_id) or await bot.fetch_channel(target_id)
         messages = [m async for m in channel.history(limit=None, oldest_first=True)]
         summary = _Summary(bot, channel, messages)
         helpee = None
@@ -781,14 +828,14 @@ async def send_transcript(bot, channel: discord.TextChannel, reason: str, archiv
         data = b""
         for level in levels + ["links"]:
             images = {} if level == "links" else await _image_sources(raw, level)
-            page = await build_html(bot, channel, messages, summary, reason, archived_at, helpee, images)
+            page = await build_html(bot, channel, messages, summary, reason, archived_at, helpee, images, **extra)
             data = page.encode("utf-8")
             if len(data) <= MAX_FILE_BYTES:
                 break
         if len(data) > MAX_FILE_BYTES:
             raise ValueError(f"transcript is {len(data) / 1_000_000:.1f} MB, over Discord's upload limit")
 
-        embed = build_embed(channel, messages, summary, reason, archived_at, helpee)
+        embed = build_embed(channel, messages, summary, reason, archived_at, helpee, **extra)
         await target.send(
             embed=embed,
             file=discord.File(io.BytesIO(data), filename=_filename(channel)),
@@ -803,7 +850,8 @@ async def send_transcript(bot, channel: discord.TextChannel, reason: str, archiv
                 await log.send(
                     embed=discord.Embed(
                         title="Transcript failed",
-                        description=f"Couldn't save a transcript of `#{channel.name}` before deleting it.\n`{e!r}`"[:4000],
+                        description=(f"Couldn't save a transcript of `#{channel.name}`"
+                                     + (" before deleting it" if deleting else "") + f".\n`{e!r}`")[:4000],
                         color=discord.Color.red(),
                     )
                 )
