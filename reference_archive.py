@@ -1,14 +1,23 @@
 """.referencearchive and .staffarchive: save an HTML transcript of a channel, with notes, to an archive channel.
-The channel itself is left as it is. .importarchive does the same for every channel in a category, once,
+On an open SOAP/NNID channel they then archive it like .boom; any other channel (an archived one too) is left as it is. .importarchive does the same for every channel in a category, once,
 to move the old archive categories over."""
 
 import discord
 from discord.ext import commands
+from discord.ext.commands import BadArgument, TextChannelConverter
 from discord.ext.bridge import BridgeOption
 
 import channel_state
 import constants
 from perms import command_with_perms
+from constants import (
+    MANUAL_SOAP_CATEGORY_ID,
+    NNID_CHANNEL_CATEGORY_ID,
+    NNID_CHANNEL_SUFFIX,
+    SOAP_CHANNEL_CATEGORY_ID,
+    SOAP_CHANNEL_SUFFIX,
+    TEMP_ARCHIVE_CATEGORY_ID,
+)
 from transcript import send_transcript
 
 # Optional: leave these unset in constants.py and the matching command says it isn't set up
@@ -42,11 +51,38 @@ def _human_topic(topic: str | None) -> str | None:
     return topic[:NOTES_MAX_LENGTH]
 
 
+def _open_kind(channel: discord.TextChannel) -> str | None:
+    """"SOAP" or "NNID" for an open channel .boom would archive, else None. Same checks as .boom."""
+    category = channel.category.id if channel.category else None
+    if category is None or (TEMP_ARCHIVE_CATEGORY_ID and category == TEMP_ARCHIVE_CATEGORY_ID):
+        return None
+    if (category == SOAP_CHANNEL_CATEGORY_ID and channel.name.endswith(SOAP_CHANNEL_SUFFIX)) \
+            or category == MANUAL_SOAP_CATEGORY_ID:
+        return "SOAP"
+    if category == NNID_CHANNEL_CATEGORY_ID and channel.name.endswith(NNID_CHANNEL_SUFFIX):
+        return "NNID"
+    return None
+
+
+class ChannelOrText(commands.Converter):
+    """A channel, or the word itself when it isn't one, so ".referencearchive some notes" works without a channel."""
+
+    async def convert(self, ctx, argument):
+        try:
+            return await TextChannelConverter().convert(ctx, argument)
+        except BadArgument:
+            return argument
+
+
 class ReferenceArchive(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    async def _archive(self, ctx, channel: discord.TextChannel, notes: str | None, target_id: int | None, where: str):
+    async def _archive(self, ctx, channel, notes: str | None, target_id: int | None, where: str):
+        if isinstance(channel, str):  # no channel given, the first word was the start of the notes
+            notes = f"{channel} {notes or ''}"
+            channel = None
+        channel = channel or ctx.channel
         if not target_id:
             return await ctx.respond(f"The {where} channel isn't set up.", ephemeral=True)
         notes = (notes or "").strip() or None
@@ -60,26 +96,35 @@ class ReferenceArchive(commands.Cog):
         problem = _cant_read(channel) or (f"the {where} channel: {_cant_post(target)}" if _cant_post(target) else None)
         if problem:
             return await ctx.respond(f"I can't save {channel.mention}, I'm {problem}.", ephemeral=True)
+        kind = _open_kind(channel)
+        soap_cog = self.bot.get_cog("SoapCog") if kind else None
+        if kind and not soap_cog:
+            return await ctx.respond("I can't archive SOAP channels right now.", ephemeral=True)
         await ctx.defer()
         sent = await send_transcript(
             self.bot, channel, f"saved to the {where}", channel_state.archived_at(channel),
             target_id=target_id, notes=notes, saved_by=ctx.author, deleting=False,
         )
-        if sent:
-            await ctx.respond(f"📦 Saved {channel.mention} to <#{target_id}>.")
-        else:
-            await ctx.respond(f"Couldn't save {channel.mention}. The error is in the error log.")
+        if not sent:
+            extra = " It wasn't archived." if kind else ""
+            return await ctx.respond(f"Couldn't save {channel.mention}. The error is in the error log.{extra}")
+        if not kind:
+            return await ctx.respond(f"📦 Saved {channel.mention} to <#{target_id}>.")
+        await ctx.respond(f"📦 Saved {channel.mention} to <#{target_id}>. Archiving it now.")
+        await soap_cog.archive_channel(channel, ctx, is_soap=kind == "SOAP")
 
     @command_with_perms(
         min_role="Soaper",
         name="referencearchive",
         aliases=["refarchive"],
-        help="Save a transcript of a channel to the reference archive: .referencearchive #channel notes",
+        help="Save a channel to the reference archive, archiving it if open: .referencearchive [#channel] notes",
     )
     async def referencearchive(
         self,
         ctx,
-        channel: BridgeOption(discord.TextChannel, "Channel to save"),
+        channel: BridgeOption(
+            discord.TextChannel, "Channel to save (defaults to this one)", required=False, converter=ChannelOrText
+        ) = None,
         *,
         notes: BridgeOption(str, "Notes about it", required=False) = None,
     ):
@@ -88,12 +133,14 @@ class ReferenceArchive(commands.Cog):
     @command_with_perms(
         min_role="Staff",
         name="staffarchive",
-        help="Save a transcript of a channel to the staff archive: .staffarchive #channel notes",
+        help="Save a channel to the staff archive (and archive it if open): .staffarchive [#channel] notes",
     )
     async def staffarchive(
         self,
         ctx,
-        channel: BridgeOption(discord.TextChannel, "Channel to save"),
+        channel: BridgeOption(
+            discord.TextChannel, "Channel to save (defaults to this one)", required=False, converter=ChannelOrText
+        ) = None,
         *,
         notes: BridgeOption(str, "Notes about it", required=False) = None,
     ):
