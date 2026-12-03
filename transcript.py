@@ -54,12 +54,37 @@ def _ts(dt: datetime | None) -> int | None:
     return int(dt.timestamp()) if dt else None
 
 
-def _channel_kind(name: str) -> str:
+# Older channels: Maidy's welcome was plain text pinging the helpee, and soap-cat (Soapy) said when it was done
+OLD_WELCOME_TEXT = "Make sure your console is modded"
+OLD_DONE_TEXT = "The SOAP Transfer has completed!"
+LEADING_MENTION = re.compile(r"^<@!?(\d+)>")
+WELCOME_TITLES = {"🧼 Welcome to your SOAP Channel!": "SOAP", "🔄 Welcome to your NNID Channel!": "NNID"}
+
+
+def _channel_kind(name: str, topic: str | None = None, messages=()) -> str:
     base = re.sub(r"-cya$", "", name)
     if base.endswith(SOAP_CHANNEL_SUFFIX):
         return "SOAP"
     if base.endswith(NNID_CHANNEL_SUFFIX):
         return "NNID"
+    # Channels renamed by hand, or from before the current names
+    topic = topic or ""
+    if "the SOAP channel for" in topic:
+        return "SOAP"
+    if "the NNID channel for" in topic:
+        return "NNID"
+    for m in messages[:20]:
+        if not m.author.bot:
+            continue
+        for e in m.embeds:
+            if (e.title or "").strip() in WELCOME_TITLES:
+                return WELCOME_TITLES[(e.title or "").strip()]
+        if OLD_WELCOME_TEXT in (m.content or ""):
+            return "SOAP"
+    if "🔑" in name or "needs-nnid" in name:
+        return "NNID"
+    if "🧼" in name or "needs-cleaning" in name:
+        return "SOAP"
     return "Channel"
 
 
@@ -85,7 +110,14 @@ class _Summary:
         bot_id = bot.user.id
         by_id = {m.id: m for m in messages}
         self.helpee_id = helpee_id(channel)
-        self.kind = _channel_kind(channel.name)
+        self.kind = _channel_kind(channel.name, channel.topic, messages)
+        if not self.helpee_id and self.kind != "Channel":
+            # Not saved anywhere, so it's whoever the bot's welcome message pinged
+            for m in messages[:20]:
+                match = LEADING_MENTION.match(m.content or "") if m.author.bot else None
+                if match:
+                    self.helpee_id = int(match.group(1))
+                    break
         self.completions = []  # (message, label)
         self.issues: dict[str, list] = {}  # text -> [count, first message id or None]
         self.flagged: dict[int, str] = {}  # message id -> "done" / "issue"
@@ -121,6 +153,10 @@ class _Summary:
                 self._issue(note, None)
 
         for i, m in enumerate(messages):
+            if m.author.bot and (m.content or "").startswith(OLD_DONE_TEXT):
+                self.completions.append((m, "Transfer"))
+                self.flagged[m.id] = "done"
+                continue
             if m.author.id != bot_id:
                 continue
             for e in m.embeds:
@@ -549,9 +585,11 @@ def _render_attachments(m: discord.Message, images: dict[int, str]) -> str:
 
 async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summary, reason: str,
                      archived_at: datetime | None, helpee, images: dict[int, str],
-                     notes: str | None = None, saved_by=None, deleting: bool = True) -> str:
-    res = _Resolver(bot, channel.guild, messages)
-    by_id = {m.id: m for m in messages}
+                     notes: str | None = None, saved_by=None, deleting: bool = True, part: str | None = None,
+                     all_messages=None) -> str:
+    """all_messages is the whole channel when this page is only one part of it, so replies across parts resolve."""
+    res = _Resolver(bot, channel.guild, all_messages or messages)
+    by_id = {m.id: m for m in all_messages or messages}
     now = datetime.now(timezone.utc)
 
     def who(uid, user):
@@ -607,14 +645,14 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
 <div class="grid">
   {notes_card}
   <div class="card"><h2>Timeline</h2><ul>{"".join(timeline)}</ul></div>
-  <div class="card"><h2>Who spoke</h2><ul>{speakers}</ul><div class="sub">{len(messages)} messages</div></div>
+  <div class="card"><h2>Who spoke</h2><ul>{speakers}</ul><div class="sub">{len(all_messages or messages)} messages</div></div>
 </div>"""
     else:
         cards = f"""
 <div class="grid">
   {notes_card}
   <div class="card"><h2>Helpee</h2><div class="big">{helpee_name}</div><div class="sub">ID {summary.helpee_id or "unknown"}</div></div>
-  <div class="card"><h2>Status</h2><div class="big">{status}</div><div class="sub">{len(messages)} messages, {summary.helpee_messages} from the helpee</div></div>
+  <div class="card"><h2>Status</h2><div class="big">{status}</div><div class="sub">{len(all_messages or messages)} messages, {summary.helpee_messages} from the helpee</div></div>
   <div class="card"><h2>Timeline</h2><ul>{"".join(timeline)}</ul></div>
   <div class="card"><h2>{done_word} done</h2><ul>{completions}</ul></div>
   <div class="card"><h2>Soapers who spoke</h2><ul>{soapers}</ul></div>
@@ -696,7 +734,7 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
 <body>
 <header><div class="wrap">
 <h1>{_esc(title)}</h1>
-<div class="sub">{summary.kind} channel · Channel ID {channel.id} · Transcript saved {_time_span(_ts(now))}</div>
+<div class="sub">{summary.kind} channel · Channel ID {channel.id} · Transcript saved {_time_span(_ts(now))}{f" · {part}" if part else ""}</div>
 {cards}
 </div></header>
 <main class="wrap">{"".join(rows) or '<p class="sub" style="padding:16px">No messages.</p>'}</main>
@@ -829,24 +867,46 @@ async def send_transcript(bot, channel: discord.TextChannel, reason: str, archiv
                     pass
 
         raw = await _download_images(messages)
-        # Try each compression level until the page fits, then fall back to linking the images
-        levels = (IMAGE_LEVELS if Image else [None]) if raw else []
-        data = b""
-        for level in levels + ["links"]:
-            images = {} if level == "links" else await _image_sources(raw, level)
-            page = await build_html(bot, channel, messages, summary, reason, archived_at, helpee, images, **extra)
-            data = page.encode("utf-8")
-            if len(data) <= MAX_FILE_BYTES:
-                break
-        if len(data) > MAX_FILE_BYTES:
-            raise ValueError(f"transcript is {len(data) / 1_000_000:.1f} MB, over Discord's upload limit")
+
+        async def fit(msgs, part=None) -> bytes | None:
+            """The page for these messages, trying each image compression level and then linking the images.
+            None if it's still over the upload limit."""
+            ids = {a.id for m in msgs for a in m.attachments}
+            mine = {k: v for k, v in raw.items() if k in ids}
+            levels = (IMAGE_LEVELS if Image else [None]) if mine else []
+            for level in levels + ["links"]:
+                images = {} if level == "links" else await _image_sources(mine, level)
+                page = await build_html(bot, channel, msgs, summary, reason, archived_at, helpee, images,
+                                        part=part, all_messages=messages, **extra)
+                data = page.encode("utf-8")
+                if len(data) <= MAX_FILE_BYTES:
+                    return data
+            return None
+
+        pages = [await fit(messages)]
+        if pages[0] is None:
+            # Too big for one file even with the images linked, so split it into parts that each fit
+            count = 2
+            while True:
+                size = -(-len(messages) // count)
+                chunks = [messages[i:i + size] for i in range(0, len(messages), size)]
+                pages = [await fit(c, f"Part {n} of {len(chunks)}") for n, c in enumerate(chunks, 1)]
+                if all(p is not None for p in pages):
+                    break
+                if size <= 1:
+                    raise ValueError("a single message is over Discord's upload limit")
+                count *= 2
 
         embed = build_embed(channel, messages, summary, reason, archived_at, helpee, **extra)
-        await target.send(
-            embed=embed,
-            file=discord.File(io.BytesIO(data), filename=_filename(channel)),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        name = _filename(channel)
+        for n, data in enumerate(pages, 1):
+            filename = name if len(pages) == 1 else name.replace(".html", f"-part{n}.html")
+            await target.send(
+                content=None if n == 1 else f"`#{channel.name}` part {n} of {len(pages)}",
+                embed=embed if n == 1 else None,
+                file=discord.File(io.BytesIO(data), filename=filename),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
         return True
     except Exception as e:
         print(f"Could not save transcript for #{channel.name}: {e!r}")
