@@ -717,8 +717,7 @@ class TrackingCog(commands.Cog):
             description="\n".join(lines) or "No limits set.",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="Each limit is per person and rolling, e.g. week is any 7 days. NNID transfers and SOAPs where "
-            "the helpee said the eShop didn't work aren't counted.")
+        embed.set_footer(text="Per person, rolling (week = any 7 days).")
         await ctx.respond(embed=embed)
 
     @command_with_perms(
