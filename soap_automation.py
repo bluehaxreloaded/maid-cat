@@ -1356,7 +1356,7 @@ class SerialNumberModal(discord.ui.Modal):
             start_auto_approve(interaction.channel, interaction.user, queue_message)
             return
 
-        if serial_region_group(info) and not self.correction:
+        if serial_region_group(info) in ASKED_SERIAL_REGIONS and not self.correction:
             await interaction.followup.send(embed=region_question_embed(), view=RegionChangedView())
             return
         # Step 2: Ask for essential.exefs
@@ -1385,6 +1385,8 @@ def step2_embed() -> discord.Embed:
 # The regions a console is usually changed to, and the serial region letters already locked to that region.
 # Brazil (B) and Middle East / Southeast Asia (S) consoles are region locked to North America.
 CHANGED_REGIONS = {"Europe": "EAU", "Japan": "J", "USA": "WBS"}
+# Only US and European consoles are asked; those are the ones people mistakenly think need a SOAP
+ASKED_SERIAL_REGIONS = ("USA", "Europe")
 
 
 def serial_region_group(info) -> str | None:
