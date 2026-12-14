@@ -49,6 +49,7 @@ from helpee import (
     member_from_topic,
     reset_case_setup,
     safe_note_text,
+    looks_like_file_data,
 )
 
 
@@ -880,6 +881,13 @@ class SerialNumberModal(discord.ui.Modal):
     async def callback(self, interaction: discord.Interaction):
         serial_raw = self.serial_input.value.strip().upper()
         info = read_serial(serial_raw)
+        if info is None and looks_like_file_data(serial_raw):
+            add_case_note(interaction.channel, "Pasted an image or file into the serial number box instead of typing it")
+            await interaction.response.send_message(
+                "That looks like an image, not text. Please type your serial number into the box and try again.",
+                ephemeral=True,
+            )
+            return
         if info is None:
             add_case_note(
                 interaction.channel,

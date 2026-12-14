@@ -4,7 +4,15 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import channel_state
-from helpee import CASE_NOTES_HEADER, TOPIC_LIMIT, append_case_notes, channel_name_for, helpee_id, safe_note_text
+from helpee import (
+    CASE_NOTES_HEADER,
+    TOPIC_LIMIT,
+    append_case_notes,
+    channel_name_for,
+    helpee_id,
+    looks_like_file_data,
+    safe_note_text,
+)
 from records import limit_text, restricted_text, serial_base, utc
 from status import _ago
 
@@ -77,6 +85,13 @@ def test_append_case_notes_stays_within_the_topic_limit():
 def test_safe_note_text():
     assert safe_note_text("hi `there`\n  you") == "hi 'there' you"
     assert safe_note_text("x" * 100) == "x" * 57 + "..."
+
+
+def test_looks_like_file_data():
+    jpeg_start = b"\xff\xd8\xff\xe1\x00 Exif\x00\x00MM".decode("utf-8", "replace").upper()
+    assert looks_like_file_data(jpeg_start)
+    assert not looks_like_file_data("YJM101041032")
+    assert not looks_like_file_data("YJM12345678 4")
 
 
 def test_ago():

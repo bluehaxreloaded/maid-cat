@@ -229,3 +229,9 @@ def safe_note_text(text: str, limit: int = 60) -> str:
     """User input shown inside a case note, without anything that would break the formatting."""
     text = " ".join(str(text).replace("`", "'").split())
     return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def looks_like_file_data(text: str) -> bool:
+    """True if text has bytes that aren't real text (\ufffd or control characters), e.g. an image some
+    Discord apps paste into a text box as raw data."""
+    return any(c == "\ufffd" or (ord(c) < 32 and c not in "\t\n\r") for c in str(text))
