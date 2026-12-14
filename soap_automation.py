@@ -407,8 +407,11 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
     for line in fields.get("Previous Transfers", "").splitlines():
         if line.startswith("⚠️"):
             concerns.append(line.removeprefix("⚠️").strip())
-    if "⚠️" in fields.get("Serial History", ""):
+    serial_history = fields.get("Serial History", "")
+    if "⚠️ Also SOAPed" in serial_history:
         concerns.append("This serial was also SOAPed for someone else")
+    if "⚠️ Also requested" in serial_history:
+        concerns.append("Someone else also requested a SOAP with this serial")
     restrictions = fields.get("Restrictions", "")
     if "⛔" in restrictions:
         concerns.append("They're restricted right now")
@@ -861,6 +864,10 @@ def soap_queue_embed(
         if others:
             warn = True
             serial_lines += [f"⚠️ Also SOAPed for <@{uid}> {stamp(at)}" for uid, at in list(others.items())[:5]]
+        requested = history.get("serial_requested_others") or []
+        if requested:
+            warn = True
+            serial_lines += [f"⚠️ Also requested by <@{r['user_id']}> {stamp(r['created_at'])}" for r in requested[:5]]
         if serial_lines:
             embed.add_field(name="Serial History", value="\n".join(serial_lines)[:1024], inline=False)
 
@@ -1019,6 +1026,8 @@ async def _request_blocker(channel: discord.TextChannel, member: discord.abc.Use
         return f"they've had {AUTO_APPROVE_MAX_SOAPS} or more SOAPs"
     if history["serial_others"]:
         return "the serial was SOAPed for someone else"
+    if history.get("serial_requested_others"):
+        return "someone else requested a SOAP with the serial"
     if history["restrictions"]:
         return "they've been restricted before"
     async for message in channel.history(limit=50):

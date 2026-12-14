@@ -680,6 +680,12 @@ async def helpee_history(user_id: int, serial: str | None) -> dict | None:
                WHERE kind = 'SOAP' AND serial_base = %s ORDER BY completed_at DESC""",
             (serial_base(serial),),
         ) or []
+    # Other people who opened a channel with this serial but never got it SOAPed (the ones who did are above)
+    soaped_for = {r["user_id"] for r in serial_rows}
+    requested = {}
+    for r in (await serial_requests(serial) if serial else []):
+        if r["user_id"] != user_id and r["user_id"] not in soaped_for:
+            requested.setdefault(r["user_id"], r)
     restrictions = await db.fetchone(
         """SELECT COUNT(*) AS n, SUM(ended_at IS NULL) AS active, MAX(created_at) AS last FROM restrictions WHERE user_id = %s""",
         (user_id,),
@@ -692,6 +698,7 @@ async def helpee_history(user_id: int, serial: str | None) -> dict | None:
         "last": last,
         "serial_mine": [r for r in serial_rows if r["user_id"] == user_id],
         "serial_others": [r for r in serial_rows if r["user_id"] != user_id],
+        "serial_requested_others": list(requested.values()),
         "restrictions": int(restrictions["n"] or 0) if restrictions else 0,
         "restricted_now": bool(restrictions and restrictions["active"]),
         "last_restricted": restrictions["last"] if restrictions else None,
