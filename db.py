@@ -46,6 +46,10 @@ MIGRATIONS: list[str] = [
     """ALTER TABLE channels
        ADD COLUMN case_setup_complete TINYINT(1) NOT NULL DEFAULT 0
            COMMENT 'step 1 and step 2 are done, so case notes are shown in the topic' AFTER case_notes""",
+    # 4: the eShop answer and manual completions look up a channel's transfers
+    "ALTER TABLE transfers ADD KEY idx_channel (channel_id, kind, completed_at)",
+    # 5: .nocomputer looks for pair codes handed out in the last few days
+    "ALTER TABLE channels ADD KEY idx_pair_code_at (pair_code_at)",
 ]
 
 
