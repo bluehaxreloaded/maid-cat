@@ -1063,7 +1063,6 @@ class CompletionFollowUpView(discord.ui.View):
     def __init__(self, channel_id=None, show_close_button=True, bot=None, guild=None):
         super().__init__(timeout=None)
         self.channel_id = channel_id
-        self.show_close_button = show_close_button
         self.auto_close_task = None
 
         # Remove I'm good if manual SOAP
@@ -1197,12 +1196,6 @@ class CompletionFollowUpView(discord.ui.View):
         channel = None
         if self.channel_id:
             channel = interaction.guild.get_channel(self.channel_id)
-        if not channel:
-            # For ephemeral interactions, we need to find the SOAP channel differently
-            # Since ephemeral interactions don't have the channel context, we'll use the message reference
-            # or find it by its helpee
-            pass
-
         # If we can't get channel from stored ID, try to find it from user's SOAP channels
         if not channel:
             user_id = interaction.user.id
