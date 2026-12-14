@@ -31,6 +31,7 @@ ARCHIVE_TRANSCRIPT_CHANNEL_ID =  # channel where HTML transcripts of archived ch
 REFERENCE_ARCHIVE_CHANNEL_ID =  # channel .referencearchive posts transcripts to (optional, leave out to turn it off)
 STAFF_ARCHIVE_CHANNEL_ID =  # channel .staffarchive posts transcripts to (optional, leave out to turn it off)
 SUPPORT_INFO_CHANNEL_ID = None # #3ds-support-info, linked when a helpee's question isn't about a transfer; leave unset to show the name as text
+STATUS_BOARD_CHANNEL_ID = None # #bluehax-status, where Maidy keeps live status and charts; leave unset to turn it off
 SOAP_TRACKER_ID =  # voice channel that displays SOAP count
 NNID_TRACKER_ID =  # voice channel that displays NNID count
 SOAP_USABLE_IDS = [SOAP_CHANNEL_CATEGORY_ID, NNID_CHANNEL_CATEGORY_ID, MANUAL_SOAP_CATEGORY_ID, ] # where soap channel specific commands can be used
