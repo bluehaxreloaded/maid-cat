@@ -287,6 +287,44 @@ async def recent_system_transfer(serial: str | None, days: int = 7) -> datetime 
     return utc(row["at"]) if row and row["at"] else None
 
 
+# ---------- serial restrictions ----------
+
+@quiet
+async def active_serial_restriction(serial: str | None) -> dict | None:
+    """The restriction on this serial, if it has one that hasn't been lifted."""
+    base = serial_base(serial)
+    if not base:
+        return None
+    return await db.fetchone(
+        """SELECT * FROM serial_restrictions WHERE serial_base = %s AND ended_at IS NULL
+           ORDER BY created_at DESC LIMIT 1""",
+        (base,),
+    )
+
+
+@quiet
+async def add_serial_restriction(serial: str, *, moderator_id: int, reason: str | None) -> bool:
+    """Restrict a serial. False if it's already restricted."""
+    if await active_serial_restriction(serial):
+        return False
+    await db.insert(
+        """INSERT INTO serial_restrictions (serial_base, serial, moderator_id, reason, created_at)
+           VALUES (%s, %s, %s, %s, %s)""",
+        (serial_base(serial), serial, moderator_id, (reason or None) and reason[:512], now()),
+    )
+    return True
+
+
+@quiet
+async def end_serial_restriction(serial: str, *, ended_by: int) -> bool:
+    """Lift a serial's restriction. False if it wasn't restricted."""
+    changed = await db.execute(
+        "UPDATE serial_restrictions SET ended_at = %s, ended_by = %s WHERE serial_base = %s AND ended_at IS NULL",
+        (now(), ended_by, serial_base(serial)),
+    )
+    return bool(changed)
+
+
 # ---------- restrictions ----------
 
 @quiet

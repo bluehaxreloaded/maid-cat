@@ -3,6 +3,9 @@ import re
 from dataclasses import dataclass
 from perms import command_with_perms
 from discord.ext import commands
+from discord.ext.bridge import BridgeOption
+import db
+import records
 from exefs import InvalidEssential, read_essential, serial_from_secinfo
 from essential_store import load_essential
 from helpee import helpee_id
@@ -218,6 +221,75 @@ class SerialCog(commands.Cog):
                 value=f"✅ `{file_serial}` matches" if file_matches else f"❌ `{file_serial}` doesn't match",
                 inline=False,
             )
+        await ctx.respond(embed=embed)
+
+    @staticmethod
+    async def _serial_for_restriction(ctx, serial: str) -> str | None:
+        """The cleaned serial to restrict or unrestrict, or None after telling Staff what's wrong."""
+        if not db.enabled():
+            await ctx.respond("Serial restrictions need the database, which isn't set up.", ephemeral=True)
+            return None
+        info = read_serial(serial)
+        if info is None:
+            await ctx.respond(
+                f"`{discord.utils.escape_markdown(serial)[:40]}` isn't a valid serial number format.", ephemeral=True
+            )
+            return None
+        return info.serial
+
+    @command_with_perms(
+        min_role="Staff",
+        name="restrictserial",
+        aliases=["blacklistserial"],
+        help="Stop a serial from being SOAPed: its soap-queue requests can't be started until it's lifted",
+    )
+    async def restrictserial(
+        self,
+        ctx,
+        serial: BridgeOption(str, "Serial number to restrict"),
+        *,
+        reason: BridgeOption(str, "Why it's being restricted", required=False) = None,
+    ):
+        serial = await self._serial_for_restriction(ctx, serial)
+        if serial is None:
+            return
+        added = await records.add_serial_restriction(serial, moderator_id=ctx.author.id, reason=reason)
+        if added is None:
+            await ctx.respond("Couldn't save that to the database. Please try again.", ephemeral=True)
+            return
+        if not added:
+            await ctx.respond(f"`{serial}` is already restricted.", ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="⛔ Serial Restricted",
+            description=f"`{serial}` can't be SOAPed until Staff lifts it with `.unrestrictserial {serial}`.",
+            color=discord.Color.red(),
+        )
+        embed.add_field(name="Reason", value=reason or "No reason given", inline=False)
+        await ctx.respond(embed=embed)
+
+    @command_with_perms(
+        min_role="Staff",
+        name="unrestrictserial",
+        aliases=["unblacklistserial"],
+        help="Lift a serial's restriction so it can be SOAPed again",
+    )
+    async def unrestrictserial(self, ctx, serial: BridgeOption(str, "Serial number to unrestrict")):
+        serial = await self._serial_for_restriction(ctx, serial)
+        if serial is None:
+            return
+        ended = await records.end_serial_restriction(serial, ended_by=ctx.author.id)
+        if ended is None:
+            await ctx.respond("Couldn't save that to the database. Please try again.", ephemeral=True)
+            return
+        if not ended:
+            await ctx.respond(f"`{serial}` isn't restricted.", ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="✅ Serial Unrestricted",
+            description=f"`{serial}` can be SOAPed again. Requests already in soap-queue can be started now.",
+            color=discord.Color.green(),
+        )
         await ctx.respond(embed=embed)
 
 

@@ -335,6 +335,20 @@ async def send_soap_request(channel: discord.TextChannel, soaper: discord.abc.Us
     return None
 
 
+SERIAL_RESTRICTED_FIELD = "⛔ Serial Restricted"
+
+
+async def _restricted_serial_text(embed: discord.Embed | None) -> str | None:
+    """Why a soap-queue request can't be started because its serial is restricted, or None. Checked live, so a
+    restriction added or lifted after the request was posted counts."""
+    fields = {f.name: f.value or "" for f in embed.fields} if embed else {}
+    restriction = await records.active_serial_restriction(fields.get("Serial Number", "").strip("`") or None)
+    if not restriction:
+        return None
+    reason = restriction["reason"] or "no reason given"
+    return f"⛔ This serial is restricted ({reason}). Staff can lift it with `.unrestrictserial {restriction['serial']}`."
+
+
 def approval_concerns(embed: discord.Embed | None) -> list[str]:
     """What's unusual about a soap-queue request, read from its embed, so Start SOAP asks "are you sure?" first.
     Small case notes (help buttons, typos) aren't concerns; warnings, an unsigned essential.exefs, an odd region
@@ -447,6 +461,9 @@ class SoapQueueView(discord.ui.View):
         if embed and embed.footer and embed.footer.text:
             await interaction.followup.send(f"Already handled: {embed.footer.text}.", ephemeral=True)
             return
+        if restricted := await _restricted_serial_text(embed):
+            await interaction.followup.send(restricted, ephemeral=True)
+            return
         error = await send_soap_request(channel, interaction.user)
         if error:
             # Buttons stay enabled so it can be tried again or held for review
@@ -471,7 +488,11 @@ class SoapQueueView(discord.ui.View):
             await interaction.response.send_message("That SOAP channel doesn't exist anymore.", ephemeral=True)
             return
 
-        concerns = approval_concerns(interaction.message.embeds[0] if interaction.message.embeds else None)
+        request = interaction.message.embeds[0] if interaction.message.embeds else None
+        if restricted := await _restricted_serial_text(request):
+            await interaction.response.send_message(restricted, ephemeral=True)
+            return
+        concerns = approval_concerns(request)
         if concerns:
             confirm = discord.Embed(
                 title="⚠️ Are you sure?",
@@ -541,9 +562,11 @@ def soap_queue_embed(
     notes: list[str],
     signed: bool | None = None,
     history: dict | None = None,
+    serial_restriction: dict | None = None,
 ) -> discord.Embed:
     """The soap-queue request for a helpee who finished steps 1 and 2.
-    history is records.helpee_history, shown when the database is set up."""
+    history is records.helpee_history, shown when the database is set up. serial_restriction is
+    records.active_serial_restriction: it turns the request red, and Start SOAP refuses it."""
     info = read_serial(serial) if serial else None
     requested_at = datetime.now(timezone.utc)
     embed = discord.Embed(
@@ -622,6 +645,16 @@ def soap_queue_embed(
 
     if warn:
         embed.color = discord.Color.orange()
+    if serial_restriction:
+        embed.color = discord.Color.red()
+        by = f" by <@{serial_restriction['moderator_id']}>" if serial_restriction["moderator_id"] else ""
+        embed.add_field(
+            name=SERIAL_RESTRICTED_FIELD,
+            value=f"{serial_restriction['reason'] or 'No reason given'}\n"
+            f"Restricted {stamp(serial_restriction['created_at'])}{by}\n"
+            "This can't be started until Staff lifts it with `.unrestrictserial`.",
+            inline=False,
+        )
     notes_text = "\n".join(f"- {n}" for n in notes) or "None"
     if len(notes_text) > 1024:
         notes_text = notes_text[:1021] + "..."
@@ -645,6 +678,7 @@ async def post_to_soap_queue(
         case_notes(channel),
         essential_signed(channel.id, member.id),
         await records.helpee_history(member.id, serial),
+        await records.active_serial_restriction(serial),
     )
     try:
         return await queue.send(embed=embed, view=SoapQueueView())
@@ -685,6 +719,8 @@ async def _auto_approve_blocker(
         return "the request has warnings"  # new account, shared serial, restrictions and so on
     if case_notes(channel):
         return "it has case notes"
+    if await _restricted_serial_text(embed):
+        return "the serial is restricted"
     if essential_signed(channel.id, member.id) is not True:
         return "essential.exefs isn't signed by Nintendo"
     history = await records.helpee_history(member.id, await entered_serial(channel))

@@ -121,4 +121,17 @@ CREATE TABLE IF NOT EXISTS bot_heartbeats (
     bot VARCHAR(32) PRIMARY KEY,
     beat_at DATETIME NOT NULL COMMENT 'UTC',
     latency_ms INT UNSIGNED NULL COMMENT 'Discord gateway latency'
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Serials Staff blocked with .restrictserial. A soap-queue request with one can't be started until it's lifted
+CREATE TABLE IF NOT EXISTS serial_restrictions (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    serial_base VARCHAR(16) NOT NULL COMMENT 'serial without the check digit, so the 8 and 9 digit forms match',
+    serial VARCHAR(16) NOT NULL COMMENT 'as Staff typed it',
+    moderator_id BIGINT UNSIGNED NULL,
+    reason VARCHAR(512) NULL,
+    created_at DATETIME NOT NULL,
+    ended_at DATETIME NULL,
+    ended_by BIGINT UNSIGNED NULL,
+    KEY idx_serial (serial_base, ended_at)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
