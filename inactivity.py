@@ -58,9 +58,6 @@ class InactivityCog(commands.Cog):
             if interaction.channel_id and interaction.user and not interaction.user.bot:
                 self._pressed[interaction.channel_id] = datetime.now(timezone.utc)
 
-    def cog_load(self):
-        self._start()
-
     @commands.Cog.listener()
     async def on_ready(self):
         self._start()

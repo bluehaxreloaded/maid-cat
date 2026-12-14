@@ -248,10 +248,6 @@ class SoapCog(commands.Cog):  # SOAP commands
         self._archive_checker_task = None
         self._next_archive_check_time: datetime | None = None
 
-    def cog_load(self):
-        """Start the periodic archive checker when the cog loads."""
-        self._start_archive_checker()
-
     def _start_archive_checker(self):
         """Start the archive checker task if not already running."""
         if self._archive_checker_task is None or self._archive_checker_task.done():
