@@ -27,7 +27,7 @@ MODELS = {
 }
 REGION_CODES = [
     "JF", "JH", "JM", "JE", "W", "B", "S",
-    "EE", "EF", "EH", "EM", "EG", "AH", "AG", "AM", "UH", "KF", "KH",
+    "EE", "EF", "EH", "EM", "EG", "AF", "AH", "AG", "AM", "UF", "UH", "KF", "KH",
     "KM", "CF", "CH", "CM", "TF", "TH", "TM",
 ]
 REGIONS = {
@@ -38,9 +38,10 @@ REGIONS = {
     "T": "TWN",
     "C": "CHN",
     "A": "AUS",
+    "U": "EUR (UK)",
     "S": "ASI",
 }
-UNUSUAL_REGION_CODES = ["UH", "CF", "CH", "CM"]
+UNUSUAL_REGION_CODES = ["UF", "UH", "CF", "CH", "CM"]
 
 
 def clean_serial(text: str) -> str:
