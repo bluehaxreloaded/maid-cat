@@ -339,5 +339,16 @@
       "If the issue persists, please ask a Soaper for help."
     ],
     "service": "Pokémon Bank"
+  },
+  "001-0112": {
+    "title": "Friends Server Connection Timeout",
+    "description": "This error occurs when your 3DS can't reach Nintendo's friends server in time, usually because of a slow connection or a problem on the server's side. Nothing is wrong with your console.",
+    "steps": [
+      "Wait a few minutes, then try again.",
+      "Power cycle your router and modem, and move closer to your router if you can.",
+      "If you are using Pretendo, open the **Nimbus** app and select **Nintendo Network**.",
+      "If the issue persists, please ask a Soaper for help."
+    ],
+    "service": "Friends List"
   }
 }
