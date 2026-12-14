@@ -1,3 +1,4 @@
+import traceback
 import discord
 import exceptions
 from discord.ext import commands
@@ -56,23 +57,28 @@ async def log_to(
 
 # On errors
 async def error_log(ctx: commands.Context, error: Exception):
-    error_log_channel = discord.utils.get(ctx.guild.channels, id=ERROR_LOG_ID)
+    """Post an error to the error log and print its traceback. Doesn't raise it again: on_command_error
+    catches anything raised here and would log it a second time."""
+    guild = getattr(ctx, "guild", None)
+    error_log_channel = guild.get_channel(ERROR_LOG_ID) if guild else None
     if error_log_channel:
         error_log_embed = discord.Embed(
-            title="ERROR", description=str(error), color=discord.Color.red()
+            title="ERROR", description=(str(error) or type(error).__name__)[:4096], color=discord.Color.red()
         )
 
+        author = getattr(ctx, "author", None)
+        message = getattr(ctx, "message", None)
         error_log_embed.add_field(
             name="Sent by:",
-            value=f"{ctx.message.author.name} - {ctx.message.author.id}",
+            value=f"{author.name} - {author.id}" if author else "Unknown",
             inline=False,
         )
         error_log_embed.add_field(
-            name="Action:", value=ctx.message.content, inline=False
+            name="Action:", value=((message.content if message else "") or "(none)")[:1024], inline=False
         )
 
         await error_log_channel.send(embed=error_log_embed)
-        raise error
+        traceback.print_exception(type(error), error, error.__traceback__)
     else:  # last ditch effort to at least display SOMETHING if no error log is found for some reason
         raise ErrorLogChannelNotFound(ERROR_LOG_ID, error) from error
 
