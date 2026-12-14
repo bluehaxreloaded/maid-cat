@@ -504,11 +504,6 @@ class SoapCog(commands.Cog):  # SOAP commands
         is_soap: bool,
     ):
         """Archive a SOAP or NNID channel: revoke access, move to temp archive, schedule deletion in 7 days."""
-        if hasattr(channel, "fetch"):
-            try:
-                channel = await channel.fetch()
-            except Exception:
-                pass
         try:
             await channel.send("Self-destruct sequence initiated!")
             await channel.send(f"<a:boomparrot:{BOOM_EMOTE_ID}>")
