@@ -17,11 +17,13 @@ from channel_cleanup import delete_quietly, keep_only
 from perms import command_with_perms
 
 CHANNEL_ID = getattr(constants, "SUPPORT_INFO_CHANNEL_ID", None)
-TITLE = "📚 3DS Help Elsewhere"
+TITLE = "🧭 General 3DS Help & Resources"
 DESCRIPTION = (
-    "Bluehax only does SOAP and NNID transfers. For homebrew, custom firmware and other 3DS help, "
-    "these are good places to go."
+    "Bluehax only handles SOAP and NNID transfers for Nintendo 3DS consoles. For homebrew, custom firmware, "
+    "games, or general troubleshooting, the guides and communities below can help. If you need a SOAP or NNID "
+    "transfer, you can request one right here on Bluehax."
 )
+FOOTER = "Bluehax • We do what the others won't"
 DEFAULT_SECTION = "🔗 More links"
 FIELD_LIMIT = 1024
 URL = re.compile(r"^https?://\S+$")
@@ -31,7 +33,7 @@ def link_line(link: dict) -> str:
     return f"• [{link['label']}]({link['url']})"
 
 
-def links_embed(links: list[dict]) -> discord.Embed:
+def links_embed(links: list[dict], thumbnail: str | None = None, server: tuple[str, str | None] | None = None) -> discord.Embed:
     """The embed for the channel. links are rows in the order they were added; each section keeps the spot of
     its first link, so new sections go at the bottom."""
     embed = discord.Embed(title=TITLE, description=DESCRIPTION, color=discord.Color.blurple())
@@ -47,8 +49,13 @@ def links_embed(links: list[dict]) -> discord.Embed:
             value = f"{value}\n{line}" if value else line
         embed.add_field(name=name, value=value, inline=False)
     if not links:
-        embed.add_field(name="No links yet", value="Staff can add some with `.addlink`.", inline=False)
-    embed.set_footer(text="Staff: .addlink and .removelink")
+        embed.add_field(name="Coming soon", value="Check back soon for helpful links.", inline=False)
+    if thumbnail:
+        embed.set_thumbnail(url=thumbnail)
+    if server:
+        name, icon = server
+        embed.set_author(name=name, icon_url=icon)
+    embed.set_footer(text=FOOTER, icon_url=thumbnail)
     return embed
 
 
@@ -98,7 +105,12 @@ class SupportLinksCog(commands.Cog):
             if not isinstance(channel, discord.TextChannel):
                 return "couldn't find the support links channel"
             try:
-                embed = links_embed(await all_links())
+                guild = channel.guild
+                embed = links_embed(
+                    await all_links(),
+                    thumbnail=self.bot.user.display_avatar.url,
+                    server=(guild.name, guild.icon.url if guild.icon else None),
+                )
             except Exception as e:
                 return f"couldn't read the links ({e})"
             try:

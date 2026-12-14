@@ -24,7 +24,8 @@ def test_long_sections_split_under_the_field_limit():
 
 
 def test_empty():
-    assert sl.links_embed([]).fields[0].name == "No links yet"
+    assert sl.links_embed([]).fields[0].name == "Coming soon"
+    assert "addlink" not in str(sl.links_embed([]).to_dict())
 
 
 def test_parse_label():
