@@ -911,6 +911,10 @@ class SoapCog(commands.Cog):  # SOAP commands
             target_channel = find_open_channel(
                 ctx.guild, user, [SOAP_CHANNEL_CATEGORY_ID, MANUAL_SOAP_CATEGORY_ID], SOAP_CHANNEL_SUFFIX
             )
+            if target_channel is None:
+                # Never fall back to the current channel: that would move someone else's channel
+                await ctx.respond(f"{user.mention} doesn't have an open SOAP channel.", ephemeral=True)
+                return False
         if target_channel is None:
             target_channel = ctx.channel
 
@@ -1077,6 +1081,9 @@ class SoapCog(commands.Cog):  # SOAP commands
             target_channel = find_open_channel(
                 ctx.guild, user, [SOAP_CHANNEL_CATEGORY_ID, MANUAL_SOAP_CATEGORY_ID], SOAP_CHANNEL_SUFFIX
             ) or find_open_channel(ctx.guild, user, [NNID_CHANNEL_CATEGORY_ID], NNID_CHANNEL_SUFFIX)
+            if target_channel is None:
+                # Never fall back to the current channel: that would close someone else's channel
+                return await ctx.respond(f"{user.mention} doesn't have an open SOAP or NNID channel.", ephemeral=True)
 
         if target_channel is None:
             target_channel = ctx.channel
