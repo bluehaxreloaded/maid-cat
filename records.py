@@ -577,7 +577,10 @@ async def unused_pair_code() -> str:
 async def helpee_history(user_id: int, serial: str | None) -> dict | None:
     """What soap-queue shows about a helpee: past transfers, serial reuse and restrictions."""
     counts = await db.fetchone(
-        """SELECT SUM(kind = 'SOAP') AS soaps, SUM(kind = 'NNID') AS nnids FROM transfers WHERE user_id = %s""",
+        """SELECT SUM(kind = 'SOAP') AS soaps, SUM(kind = 'NNID') AS nnids,
+                  SUM(kind = 'SOAP' AND completed_at > UTC_TIMESTAMP() - INTERVAL 7 DAY) AS soaps_week,
+                  SUM(kind = 'SOAP' AND completed_at > UTC_TIMESTAMP() - INTERVAL 30 DAY) AS soaps_month
+           FROM transfers WHERE user_id = %s""",
         (user_id,),
     )
     last = await db.fetchone(
@@ -599,6 +602,8 @@ async def helpee_history(user_id: int, serial: str | None) -> dict | None:
     return {
         "soaps": int(counts["soaps"] or 0) if counts else 0,
         "nnids": int(counts["nnids"] or 0) if counts else 0,
+        "soaps_week": int(counts["soaps_week"] or 0) if counts else 0,
+        "soaps_month": int(counts["soaps_month"] or 0) if counts else 0,
         "last": last,
         "serial_mine": [r for r in serial_rows if r["user_id"] == user_id],
         "serial_others": [r for r in serial_rows if r["user_id"] != user_id],

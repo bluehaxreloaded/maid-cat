@@ -369,8 +369,9 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
     concerns = []
     if fields.get("Account Created", "").startswith("⚠️"):
         concerns.append("Their Discord account is less than 7 days old")
-    if "⚠️" in fields.get("Previous Transfers", ""):
-        concerns.append("They had a SOAP in the last 7 days")
+    for line in fields.get("Previous Transfers", "").splitlines():
+        if line.startswith("⚠️"):
+            concerns.append(line.removeprefix("⚠️").strip())
     if "⚠️" in fields.get("Serial History", ""):
         concerns.append("This serial was also SOAPed for someone else")
     restrictions = fields.get("Restrictions", "")
@@ -634,6 +635,29 @@ def essential_signed(channel_id: int, user_id: int | None) -> bool | None:
         return None
 
 
+MONTH_SOAP_LIMIT = 3  # more SOAPs than this in 30 days is a warning, and Start SOAP asks "are you sure?"
+WEEK_SOAP_LIMIT = 2  # more than this in 7 days is a smaller flag: no "are you sure?", but no auto-approve
+
+
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def soap_count_flag(history: dict | None) -> str | None:
+    """A line for soap-queue when this request makes a lot of SOAPs for the helpee in a short time.
+    Starts with ⚠️ for a warning (too many in 30 days) or 🔸 for a smaller flag (too many in 7 days)."""
+    if not history:
+        return None
+    month = history.get("soaps_month", 0) + 1  # counting this request
+    week = history.get("soaps_week", 0) + 1
+    if month > MONTH_SOAP_LIMIT:
+        return f"⚠️ This would be their {_ordinal(month)} SOAP in the last 30 days"
+    if week > WEEK_SOAP_LIMIT:
+        return f"🔸 This would be their {_ordinal(week)} SOAP in the last 7 days"
+    return None
+
+
 def soap_queue_embed(
     member: discord.abc.User,
     channel: discord.TextChannel | None,
@@ -685,16 +709,17 @@ def soap_queue_embed(
         if soaps or nnids:
             lines = [f"**{soaps}** SOAP{'s' if soaps != 1 else ''}, **{nnids}** NNID transfer{'s' if nnids != 1 else ''}"]
             if last:
-                recent = requested_at - last["completed_at"].replace(tzinfo=timezone.utc) < timedelta(days=7)
-                warn |= recent
                 how = "lottery" if last["outcome"] == "lottery" else last["method"]
                 by = f" by <@{last['soaper_id']}>" if last["soaper_id"] else ""
                 lines.append(
-                    ("⚠️ " if recent else "")
-                    + f"Last SOAP {stamp(last['completed_at'])}"
+                    f"Last SOAP {stamp(last['completed_at'])}"
                     + (f" with `{last['serial']}`" if last["serial"] else "")
                     + f", {how}{by}"
                 )
+            flag = soap_count_flag(history)
+            if flag:
+                warn |= flag.startswith("⚠️")
+                lines.append(flag)
         else:
             lines = ["None, this is their first"]
         embed.add_field(name="Previous Transfers", value="\n".join(lines)[:1024], inline=False)
@@ -785,8 +810,8 @@ async def _auto_approve_blocker(
     channel: discord.TextChannel, member: discord.abc.User, queue_message: discord.Message
 ) -> str | None:
     """Why this request still needs a Soaper, or None if it can be approved without one:
-    one of their first few SOAPs, no case notes or warnings, nobody has acted on it, and only the bot has spoken.
-    A SOAP in the last 7 days is a warning, so repeat SOAPs close together still need a Soaper."""
+    one of their first few SOAPs, not many SOAPs lately, no case notes or warnings, nobody has acted on it,
+    and only the bot has spoken."""
     channel = channel.guild.get_channel(channel.id)
     if channel is None or channel.category_id != SOAP_CHANNEL_CATEGORY_ID:
         return "channel is gone or not waiting anymore"
@@ -808,6 +833,8 @@ async def _auto_approve_blocker(
     history = await records.helpee_history(member.id, await entered_serial(channel))
     if history is None:
         return "the database couldn't check their past SOAPs"
+    if soap_count_flag(history):
+        return "they've had a lot of SOAPs lately"
     if history["soaps"] >= AUTO_APPROVE_MAX_SOAPS:
         return f"they've had {AUTO_APPROVE_MAX_SOAPS} or more SOAPs"
     if history["serial_others"]:

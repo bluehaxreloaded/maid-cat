@@ -70,3 +70,21 @@ def test_serial_region_group():
     assert serial_region_group(read_serial("SKF12345678")) is None
     assert serial_region_group(read_serial("CB12345678")) == "USA"
     assert serial_region_group(read_serial("CS12345678")) == "USA"
+
+
+def test_soap_count_flag():
+    from soap_automation import soap_count_flag
+
+    assert soap_count_flag({"soaps_week": 1, "soaps_month": 1}) is None
+    assert soap_count_flag({"soaps_week": 2, "soaps_month": 2}) == "🔸 This would be their 3rd SOAP in the last 7 days"
+    assert soap_count_flag({"soaps_week": 1, "soaps_month": 3}) == "⚠️ This would be their 4th SOAP in the last 30 days"
+    assert soap_count_flag({"soaps_week": 3, "soaps_month": 3}).startswith("⚠️")
+
+
+def test_soap_count_warning_is_a_concern():
+    transfers = "**4** SOAPs, **0** NNID transfers\n⚠️ This would be their 5th SOAP in the last 30 days"
+    assert approval_concerns(_request(**{"Previous Transfers": transfers})) == [
+        "This would be their 5th SOAP in the last 30 days"
+    ]
+    small = "**2** SOAPs, **0** NNID transfers\n🔸 This would be their 3rd SOAP in the last 7 days"
+    assert approval_concerns(_request(**{"Previous Transfers": small})) == []
