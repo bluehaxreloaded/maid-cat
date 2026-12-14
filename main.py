@@ -31,6 +31,7 @@ bot.load_extension("donor_upload")
 bot.load_extension("undo_soap")
 bot.load_extension("status_board")
 bot.load_extension("unknown_errors")
+bot.load_extension("support_links")
 
 
 @bot.event  # actually show things on error

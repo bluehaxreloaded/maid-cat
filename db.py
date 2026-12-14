@@ -54,6 +54,15 @@ MIGRATIONS: list[str] = [
     """ALTER TABLE channels
        ADD COLUMN keep_open TINYINT(1) NOT NULL DEFAULT 0
            COMMENT 'was in the manual category, so no inactivity reminders' AFTER case_setup_complete""",
+    # 7: the links that were in #3ds-support-info by hand, so Maidy's embed starts with them
+    """INSERT IGNORE INTO support_links (section, label, url, added_at) VALUES
+       ('📖 Guides', '3DS Hacks Guide', 'https://3ds.hacks.guide/', UTC_TIMESTAMP()),
+       ('📖 Guides', 'Hacks Guide Wiki', 'https://wiki.hacks.guide/', UTC_TIMESTAMP()),
+       ('💬 Reddit', 'r/3DS', 'https://www.reddit.com/r/3DS/', UTC_TIMESTAMP()),
+       ('💬 Reddit', 'r/3dspiracy', 'https://www.reddit.com/r/3dspiracy/', UTC_TIMESTAMP()),
+       ('💬 Reddit', 'r/3dspiracy wiki', 'https://www.reddit.com/r/3dspiracy/wiki/index/', UTC_TIMESTAMP()),
+       ('🎮 Discord servers', 'Nintendo Homebrew (3DS Hacks Guide)', 'https://discord.com/invite/MWxPgEp', UTC_TIMESTAMP()),
+       ('🎮 Discord servers', 'Pretendo Network', 'https://discord.gg/EwRMBN7eJy', UTC_TIMESTAMP())""",
 ]
 
 

@@ -174,3 +174,15 @@ CREATE TABLE IF NOT EXISTS error_reports (
     KEY idx_reported (reported_at),
     KEY idx_code (code)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+;
+
+-- Links in the support links channel, kept up to date by Maidy. Staff change them with .addlink and .removelink
+CREATE TABLE IF NOT EXISTS support_links (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    section VARCHAR(100) NOT NULL COMMENT 'the heading the link is shown under',
+    label VARCHAR(100) NOT NULL,
+    url VARCHAR(500) NOT NULL,
+    added_by BIGINT UNSIGNED NULL COMMENT 'NULL for the links it started with',
+    added_at DATETIME NOT NULL COMMENT 'UTC',
+    UNIQUE KEY uniq_url (url)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
