@@ -1007,7 +1007,6 @@ class ModerationCog(commands.Cog):
             if not (is_soap or is_nnid):
                 continue
 
-            transfer_type = "SOAP" if is_soap else "NNID"
             embed = discord.Embed(
                 title="⚠️ Helpee Left the Server",
                 description=f"{member} (ID: {member.id}) has left the server.",
