@@ -118,3 +118,19 @@ def test_huge_channel_is_split_into_parts(monkeypatch):
     # every message is in exactly one part
     for i in (1, 200, 399):
         assert sum(f'id="m{i}"' in p for p in pages) == 1
+
+
+def test_nested_links_never_end_up_inside_an_href():
+    from transcript import render_markdown
+
+    class Resolver:
+        def __getattr__(self, name):
+            return lambda *args: "?"
+
+    for text in (
+        "https://a.com/<https://b.com/x/onmouseover=alert(1)//>",
+        "https://a.com/[x](https://b.com/x/onmouseover=alert(1)//)",
+    ):
+        html = render_markdown(text, Resolver())
+        for href in html.split('href="')[1:]:
+            assert "<" not in href.split('"')[0]

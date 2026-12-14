@@ -247,11 +247,12 @@ def _time_span(unix: int, style: str = "f") -> str:
     return f'<span class="ts" data-ts="{unix}" data-f="{style}">{dt.strftime("%Y-%m-%d %H:%M UTC")}</span>'
 
 
-URL_RE = re.compile(r"https?://[^\s<>\"']+[^\s<>\"'.,:;!?)\]]")
+URL_RE = re.compile(r"https?://[^\s<>\"'\x00]+[^\s<>\"'.,:;!?)\]\x00]")
 
 
 def render_markdown(text: str, res: _Resolver) -> str:
     """A safe subset of Discord markdown. Everything is escaped before any HTML is added."""
+    # \x00 marks stashed HTML, so the URL patterns stop at it: a stashed link must never end up inside an href
     text = (text or "").replace("\x00", "")
     stash, blocks = [], set()
 
@@ -289,9 +290,9 @@ def render_markdown(text: str, res: _Resolver) -> str:
     text = re.sub(r"<@!?(\d+)>", lambda m: keep(f'<span class="mention">{_esc(res.user(int(m.group(1))))}</span>'), text)
     text = re.sub(r"<#(\d+)>", lambda m: keep(f'<span class="mention">{_esc(res.channel(int(m.group(1))))}</span>'), text)
     text = re.sub(r"<t:(-?\d+)(?::([tTdDfFR]))?>", timestamp, text)
-    text = re.sub(r"<(https?://[^\s>]+)>", lambda m: keep(f'<a href="{_esc(m.group(1))}" target="_blank" rel="noopener">{_esc(m.group(1))}</a>'), text)
+    text = re.sub(r"<(https?://[^\s>\x00]+)>", lambda m: keep(f'<a href="{_esc(m.group(1))}" target="_blank" rel="noopener">{_esc(m.group(1))}</a>'), text)
     text = re.sub(
-        r"\[([^\]\n]+)\]\(<?(https?://[^\s)>]+)>?\)",
+        r"\[([^\]\n]+)\]\(<?(https?://[^\s)>\x00]+)>?\)",
         lambda m: keep(f'<a href="{_esc(m.group(2))}" target="_blank" rel="noopener">{_inline(_esc(m.group(1)))}</a>'),
         text,
     )
