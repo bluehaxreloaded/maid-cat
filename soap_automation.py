@@ -2376,7 +2376,7 @@ class SOAPAutomationCog(commands.Cog):
 
             boot_instruction = (
                 f"Boot the console with the serial {serial_number} normally (with the SD inserted into the console)"
-                if serial_number != "SKIP"
+                if serial_number not in (None, "SKIP")
                 else "Boot the console normally (with the SD inserted into the console)"
             )
             embed = discord.Embed(
@@ -2407,7 +2407,7 @@ class SOAPAutomationCog(commands.Cog):
 
             boot_instruction = (
                 f"Boot the console with the serial {serial_number} normally (with the SD inserted into the console)"
-                if serial_number != "SKIP"
+                if serial_number not in (None, "SKIP")
                 else "Boot the console normally (with the SD inserted into the console)"
             )
             steps = (
