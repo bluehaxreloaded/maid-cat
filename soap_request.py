@@ -219,66 +219,6 @@ class RegionChangeView(discord.ui.View):
             view = SOAPConfirmView(self.user)
             await interaction.response.edit_message(embed=embed, view=view)
 
-    async def create_soap_channel(self, interaction: discord.Interaction):
-        # defer the interaction first to prevent timeout
-        await interaction.response.defer(ephemeral=True)
-
-        soap_cog = interaction.client.get_cog("SoapCog")
-
-        if not soap_cog:
-            embed = discord.Embed(
-                title="❌ Error",
-                description="Something went wrong on our end. Please let a Staff member know.",
-                color=discord.Color.red(),
-            )
-            await interaction.followup.edit_message(
-                interaction.message.id, embed=embed, view=None
-            )
-            return
-
-        # call the soap function
-        success, channel, message = await soap_cog.create_soap_channel_for_user(
-            interaction.guild, self.user, interaction.user, ctx=interaction
-        )
-
-        if success:
-            embed = discord.Embed(
-                title="✅ Ready to Proceed!",
-                description=f"We'll perform your SOAP in {channel.mention}.\n\n",
-                color=discord.Color.green(),
-            )
-
-            embed.set_footer(
-                text="Please go there and follow the instructions to get started."
-            )
-
-            # button to go to soap channel
-            view = discord.ui.View()
-            link_button = discord.ui.Button(
-                label="Go to SOAP Channel",
-                style=discord.ButtonStyle.link,
-                emoji="🧼",
-                url=channel.jump_url,
-            )
-            view.add_item(link_button)
-        elif channel:  # channel already exists
-            embed = discord.Embed(
-                title="⚠️ Channel Already Exists",
-                description=f"A SOAP channel already exists for {self.user.mention}\n\n"
-                f"Channel: {channel.mention}",
-                color=discord.Color.orange(),
-            )
-            view = None
-        else:  # error occurred
-            embed = discord.Embed(
-                title="❌ Error", description=message, color=discord.Color.red()
-            )
-            view = None
-
-        await interaction.followup.edit_message(
-            interaction.message.id, embed=embed, view=view
-        )
-
 class SOAPRequestView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
