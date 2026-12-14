@@ -209,11 +209,20 @@ def after_hours_embed() -> discord.Embed:
 async def send_awaiting_approval(
     interaction: discord.Interaction, queue_message: discord.Message | None = None
 ):
-    """The awaiting approval message, plus the after hours notice if it's late night."""
+    """The awaiting approval message. The after hours notice comes from auto_approve_later, and only if the
+    request wasn't approved without a Soaper."""
     wait = await wait_estimate(interaction.guild)
     await interaction.followup.send(embed=awaiting_approval_embed(interaction.guild, queue_message, wait))
-    if is_late_night_hours():
-        await interaction.followup.send(embed=after_hours_embed())
+
+
+async def send_after_hours_notice(channel: discord.TextChannel):
+    """Tell a helpee who has to wait for a Soaper that most of the staff are offline, if it's late night."""
+    if not is_late_night_hours():
+        return
+    try:
+        await channel.send(embed=after_hours_embed())
+    except discord.HTTPException as e:
+        print(f"Could not send the after hours notice in #{channel.name}: {e}")
 
 
 APPROVED_TITLE = "✅ Your SOAP is approved"  # the inactivity timer also matches on this
@@ -809,15 +818,21 @@ async def _auto_approve_blocker(
 async def auto_approve_later(
     channel: discord.TextChannel, member: discord.abc.User, queue_message: discord.Message | None
 ):
-    """Start the SOAP without a Soaper if it's still waiting after a few seconds and nothing about it needs a look."""
+    """Start the SOAP without a Soaper if it's still waiting after a few seconds and nothing about it needs a look.
+    If it needs a Soaper, send the after hours notice instead (when it's late night)."""
     if queue_message is None:
+        await send_after_hours_notice(channel)
         return
     await asyncio.sleep(AUTO_APPROVE_SECONDS)
     try:
-        if await _auto_approve_blocker(channel, member, queue_message):
+        blocker = await _auto_approve_blocker(channel, member, queue_message)
+        if blocker:
+            if blocker not in ("channel is gone or not waiting anymore", "a Soaper already acted on it"):
+                await send_after_hours_notice(channel)
             return
         me = channel.guild.me
         if await send_soap_request(channel, me):
+            await send_after_hours_notice(channel)
             return  # a Soaper started it at the same moment, or something's missing; they'll handle it
         queue_message = await queue_message.channel.fetch_message(queue_message.id)
         view = SoapQueueView()
@@ -1804,7 +1819,7 @@ class SOAPAutomationCog(commands.Cog):
         #     color=discord.Color.blue(),
         # )
         # await channel.send(embed=steps_embed)
-        # The after hours notice is sent once steps 1 and 2 are done, see send_awaiting_approval
+        # The after hours notice is sent once steps 1 and 2 are done, see auto_approve_later
 
     @command_with_perms(
         min_role="Developer",
