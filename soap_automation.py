@@ -814,7 +814,7 @@ def soap_queue_embed(
             name=SERIAL_RESTRICTED_FIELD,
             value=f"{serial_restriction['reason'] or 'No reason given'}\n"
             f"Restricted {stamp(serial_restriction['created_at'])}{by}\n"
-            "This can't be started until Staff lifts it with `.unrestrictserial`.",
+            "It goes to Manual SOAPs on its own, and only Staff can start it. Lift it with `.unrestrictserial`.",
             inline=False,
         )
     notes_text = "\n".join(f"- {n}" for n in notes) or "None"
