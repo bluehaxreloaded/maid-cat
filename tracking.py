@@ -148,7 +148,8 @@ class TrackingCog(commands.Cog):
 
     async def lift_expired(self, row: dict):
         user_id = row["user_id"]
-        await records.end_restriction(user_id, ended_by=None, end_reason="expired")
+        # Take the role off first: if that fails the restriction stays open, so the next pass tries again.
+        # Ending it first would leave them with the role and no end date.
         for guild in self.bot.guilds:
             role = guild.get_role(RESTRICTED_ROLE_ID) if RESTRICTED_ROLE_ID else None
             member = guild.get_member(user_id)
@@ -157,7 +158,13 @@ class TrackingCog(commands.Cog):
                 try:
                     await member.remove_roles(role, reason="Temporary restriction ended")
                 except discord.HTTPException as e:
-                    print(f"Could not remove the restricted role from {member}: {e}")
+                    self.own_role_changes.discard(member.id)
+                    print(f"Could not remove the restricted role from {member}, will try again: {e}")
+                    return
+        if not await records.end_restriction(user_id, ended_by=None, end_reason="expired"):
+            return
+        for guild in self.bot.guilds:
+            member = guild.get_member(user_id)
             mod = self.bot.get_cog("ModerationCog")
             user = member or await records.resolve(guild, user_id, self.bot)
             if mod and user and BAN_LOG_ID and guild.get_channel(BAN_LOG_ID):
