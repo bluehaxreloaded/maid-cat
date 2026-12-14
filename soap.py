@@ -166,6 +166,10 @@ class ArchiveConfirmView(discord.ui.View):
                 "Channel already deleted.", ephemeral=True
             )
             return
+        if channel.category_id != TEMP_ARCHIVE_CATEGORY_ID:
+            # Reopened since the archive message was sent, so it isn't archived anymore
+            await interaction.response.send_message("This channel isn't archived anymore.", ephemeral=True)
+            return
         for item in self.children:
             item.disabled = True
         await interaction.response.edit_message(
@@ -225,6 +229,10 @@ class ArchiveView(discord.ui.View):
             await interaction.response.send_message(
                 "Channel already deleted.", ephemeral=True
             )
+            return
+        if channel.category_id != TEMP_ARCHIVE_CATEGORY_ID:
+            # An old archive message in a channel that was reopened
+            await interaction.response.send_message("This channel isn't archived anymore.", ephemeral=True)
             return
         view = ArchiveConfirmView(channel.id, interaction.guild_id, self.bot)
         await interaction.response.send_message(
