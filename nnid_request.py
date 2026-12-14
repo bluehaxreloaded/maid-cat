@@ -8,7 +8,6 @@ from constants import (
     REQUEST_NNID_CHANNEL_ID,
     NNID_CHANNEL_SUFFIX,
     NNID_CHANNEL_CATEGORY_ID,
-    RESTRICTED_ROLE_ID,
 )
 
 class FilesCheckView(discord.ui.View):

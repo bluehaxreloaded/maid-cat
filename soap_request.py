@@ -5,7 +5,7 @@ import discord
 from discord.ext import commands, bridge
 from perms import command_with_perms
 from helpee import find_open_channel, restore_helpee_access, REOPENED_TITLE
-from constants import REQUEST_SOAP_CHANNEL_ID, RESTRICTED_ROLE_ID
+from constants import REQUEST_SOAP_CHANNEL_ID
 
 class CFWCheckView(discord.ui.View):
     def __init__(self):
