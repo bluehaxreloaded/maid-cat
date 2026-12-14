@@ -767,6 +767,7 @@ async def post_to_soap_queue(
 
 
 AUTO_APPROVE_SECONDS = 8
+AUTO_APPROVE_MAX_SOAPS = 3  # a helpee's first this many SOAPs can be auto-approved; after that a Soaper reviews them
 # Every bot message in a SOAP channel where nothing went wrong. Any other one (help instructions, a serial
 # mismatch, a reopened channel) means a Soaper should look at it first.
 CLEAN_CHANNEL_TITLES = {
@@ -784,7 +785,8 @@ async def _auto_approve_blocker(
     channel: discord.TextChannel, member: discord.abc.User, queue_message: discord.Message
 ) -> str | None:
     """Why this request still needs a Soaper, or None if it can be approved without one:
-    their first SOAP, no case notes or warnings, nobody has acted on it, and only the bot has spoken."""
+    one of their first few SOAPs, no case notes or warnings, nobody has acted on it, and only the bot has spoken.
+    A SOAP in the last 7 days is a warning, so repeat SOAPs close together still need a Soaper."""
     channel = channel.guild.get_channel(channel.id)
     if channel is None or channel.category_id != SOAP_CHANNEL_CATEGORY_ID:
         return "channel is gone or not waiting anymore"
@@ -805,9 +807,13 @@ async def _auto_approve_blocker(
         return "essential.exefs isn't signed by Nintendo"
     history = await records.helpee_history(member.id, await entered_serial(channel))
     if history is None:
-        return "the database couldn't confirm it's their first SOAP"
-    if history["soaps"] or history["serial_mine"] or history["serial_others"] or history["restrictions"]:
-        return "not their first SOAP"
+        return "the database couldn't check their past SOAPs"
+    if history["soaps"] >= AUTO_APPROVE_MAX_SOAPS:
+        return f"they've had {AUTO_APPROVE_MAX_SOAPS} or more SOAPs"
+    if history["serial_others"]:
+        return "the serial was SOAPed for someone else"
+    if history["restrictions"]:
+        return "they've been restricted before"
     async for message in channel.history(limit=50):
         if not message.author.bot:
             return "someone has spoken in the channel"
@@ -844,7 +850,7 @@ async def auto_approve_later(
             item.disabled = True
         embed = queue_message.embeds[0].copy()
         embed.color = discord.Color.green()
-        embed.set_footer(text="Auto-approved, first SOAP with no issues", icon_url=me.display_avatar.url)
+        embed.set_footer(text="Auto-approved, no issues found", icon_url=me.display_avatar.url)
         embed.timestamp = datetime.now(timezone.utc)
         await queue_message.edit(embed=embed, view=view)
         await mark_soap_approved(channel)
