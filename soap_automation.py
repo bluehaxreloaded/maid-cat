@@ -570,6 +570,10 @@ class SoapQueueView(discord.ui.View):
             await interaction.response.send_message("That SOAP channel doesn't exist anymore.", ephemeral=True)
             await gray_out_request(interaction.message, "Channel deleted before it was started")
             return
+        embed = interaction.message.embeds[0] if interaction.message.embeds else None
+        if embed and embed.footer and embed.footer.text:
+            await interaction.response.send_message(f"Already handled: {embed.footer.text}.", ephemeral=True)
+            return
 
         # Same as .manual, which replies to the Soaper with how it went
         soap_cog = interaction.client.get_cog("SoapCog")
@@ -843,11 +847,33 @@ async def post_to_soap_queue(
         await records.active_serial_restriction(serial),
         await records.possible_alt_of(member),
     )
+    view = SoapQueueView()
     try:
-        return await queue.send(embed=embed, view=SoapQueueView())
+        if await _request_blocker(channel, member, embed) is None:
+            # It's going to be auto-approved, so nobody needs to press anything. If it turns out it can't be,
+            # auto_approve_later turns the buttons back on.
+            for item in view.children:
+                item.disabled = True
+    except Exception as e:
+        print(f"Could not check #{channel.name} for auto-approve before posting: {e!r}")
+    try:
+        return await queue.send(embed=embed, view=view)
     except discord.HTTPException as e:
         print(f"Could not post to soap-queue for #{channel.name}: {e}")
         return None
+
+
+async def enable_queue_buttons(queue_message: discord.Message):
+    """Turn a request's buttons back on when it was posted ready to auto-approve but can't be after all.
+    Left alone if someone already handled it."""
+    try:
+        queue_message = await queue_message.channel.fetch_message(queue_message.id)
+        embed = queue_message.embeds[0] if queue_message.embeds else None
+        if embed is None or (embed.footer and embed.footer.text):
+            return
+        await queue_message.edit(view=SoapQueueView())
+    except discord.HTTPException as e:
+        print(f"Could not turn the soap-queue buttons back on: {e}")
 
 
 AUTO_APPROVE_SECONDS = 8
@@ -881,6 +907,12 @@ async def _auto_approve_blocker(
     embed = queue_message.embeds[0] if queue_message.embeds else None
     if embed is None or (embed.footer and embed.footer.text):
         return "a Soaper already acted on it"
+    return await _request_blocker(channel, member, embed)
+
+
+async def _request_blocker(channel: discord.TextChannel, member: discord.abc.User, embed: discord.Embed) -> str | None:
+    """The part of _auto_approve_blocker that only needs the request itself, so it can also run before the
+    request is posted (to post it with its buttons already off)."""
     if embed.color is None or embed.color.value != discord.Color.blue().value:
         return "the request has warnings"  # new account, shared serial, restrictions and so on
     if case_notes(channel):
@@ -971,10 +1003,12 @@ async def auto_approve_later(
         blocker = await _auto_approve_blocker(channel, member, queue_message)
         if blocker:
             if blocker not in ("channel is gone or not waiting anymore", "a Soaper already acted on it"):
+                await enable_queue_buttons(queue_message)
                 await send_after_hours_notice(channel)
             return
         me = channel.guild.me
         if await send_soap_request(channel, me):
+            await enable_queue_buttons(queue_message)
             await send_after_hours_notice(channel)
             return  # a Soaper started it at the same moment, or something's missing; they'll handle it
         queue_message = await queue_message.channel.fetch_message(queue_message.id)
@@ -989,6 +1023,29 @@ async def auto_approve_later(
         await mark_soap_approved(channel)
     except Exception as e:
         print(f"Auto-approve failed for #{channel.name}: {e!r}")
+        await enable_queue_buttons(queue_message)
+
+
+async def reenable_stuck_requests(guild: discord.Guild):
+    """Requests posted ready to auto-approve have their buttons off. If the bot restarted before it approved one,
+    nothing would turn them back on, so after a restart turn them on for any that are still waiting."""
+    queue_id = getattr(constants, "SOAP_QUEUE_CHANNEL_ID", None)
+    queue = guild.get_channel(queue_id) if queue_id else None
+    if queue is None:
+        return
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=AUTO_APPROVE_SECONDS * 4)
+    try:
+        async for message in queue.history(limit=50):
+            if message.author.id != guild.me.id or not message.embeds or message.created_at > cutoff:
+                continue
+            embed = message.embeds[0]
+            if embed.footer and embed.footer.text:
+                continue
+            buttons = [c for row in message.components for c in getattr(row, "children", [])]
+            if buttons and all(getattr(b, "disabled", False) for b in buttons):
+                await message.edit(view=SoapQueueView())
+    except discord.HTTPException as e:
+        print(f"Could not check soap-queue for stuck requests: {e}")
 
 
 _auto_approve_tasks: set[asyncio.Task] = set()  # kept so the tasks aren't garbage collected while they wait
@@ -2142,6 +2199,8 @@ class SOAPAutomationCog(commands.Cog):
         self.bot.add_view(SerialMismatchView())
         self.bot.add_view(RegionChangedView())
         self.bot.add_view(SoapQueueView())
+        for guild in self.bot.guilds:
+            await reenable_stuck_requests(guild)
         if not self.essential_sweeper.is_running():
             self.essential_sweeper.start()
 
