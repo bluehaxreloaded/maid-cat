@@ -375,7 +375,17 @@ async def load(data: dict, guild=None, bot=None) -> dict:
         at = r["at"].replace("T", " ")
         if r["action"] == "restrict":
             exists = await db.fetchone("SELECT 1 FROM restrictions WHERE message_id = %s", (r["message_id"],))
-            if not exists:
+            # A restriction the bot already recorded live (with its length) is logged by the same embed but saved
+            # without the message ID. Link it instead of replacing it with a copy that has no end date.
+            live = None if exists else await db.fetchone(
+                """SELECT id FROM restrictions WHERE user_id = %s AND source = 'live' AND message_id IS NULL
+                   AND created_at BETWEEN %s - INTERVAL 5 MINUTE AND %s + INTERVAL 5 MINUTE
+                   ORDER BY ABS(TIMESTAMPDIFF(SECOND, created_at, %s)) LIMIT 1""",
+                (r["user_id"], at, at, at),
+            )
+            if live:
+                await db.execute("UPDATE restrictions SET message_id = %s WHERE id = %s", (r["message_id"], live["id"]))
+            elif not exists:
                 await db.execute(
                     "UPDATE restrictions SET ended_at = %s, end_reason = 'replaced' WHERE user_id = %s AND ended_at IS NULL",
                     (at, r["user_id"]),
