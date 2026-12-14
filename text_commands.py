@@ -114,17 +114,16 @@ class NNIDAgreeView(discord.ui.View):
 
         role = _nnider_role(interaction.guild)
         embed = discord.Embed(
-            title="✅ NNID Transfer Terms Accepted",
+            title="✅ Ready for NNID Transfer",
             description=(
-                f"{interaction.user.mention} has agreed to the terms and is ready for their NNID transfer.\n\n"
-                "An NNIDer will be with you shortly."
+                f"{interaction.user.mention} agreed to the NNID transfer warning and is ready to continue.\n\n"
+                "Please wait for an NNIDer to assist you."
             ),
             color=discord.Color.green(),
             timestamp=discord.utils.utcnow(),
         )
         embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
-        embed.set_footer(text="Agreed to the NNID Transfer Warning")
         await channel.send(
             content=role.mention if role else None,
             embed=embed,
@@ -690,9 +689,9 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             title="⚠️ NNID Transfer Warning",
             description=(
                 "Nintendo of America no longer assists with unlinking NNIDs. Due to this, we provide NNID Transfers for consoles that cannot perform a system transfer normally.\n\n"
-                "Performing NNID transfers via the process used by us in this server is experimental.\n\n"
-                "While there have no been no proven cases of any NNIDs being lost during this process, using our services for transferring NNIDs should nevertheless be considered a **last resort** and you should perform a system transfer if able.\n\n"
-                "__By continuing, you acknowledge that there may be a chance that you will lose access to your NNID and/or other eShop services.__\n\n"
+                "Our NNID transfer process is experimental.\n\n"
+                "While there have been no proven cases of an NNID being lost during this process, this should still be considered a **last resort** and you should perform a system transfer if able.\n\n"
+                "__By continuing, you acknowledge that you could lose access to your NNID and/or other eShop services.__\n\n"
                 "Press **I Agree** below if you would like to continue."
             ),
             color=discord.Color.yellow(),
