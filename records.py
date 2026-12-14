@@ -205,15 +205,18 @@ async def record_transfer(
     refresh: bool = True,
 ) -> bool:
     """Record a finished SOAP or NNID transfer. Returns True if it's new (the same message is only counted once)."""
-    # Fill in what the channel already knows: the serial, the Soaper and, from soap-cat, the donor
+    # Fill in what the channel already knows: the serial, the Soaper and, from soap-cat, the donor.
+    # "SKIP" means the helpee skipped entering a serial, so the one read from their essential.exefs is used instead
+    def real(value):
+        return None if value and value.upper() == "SKIP" else value
+
+    serial = real(serial)
     if channel_id:
         row = await db.fetchone("SELECT serial, exefs_serial, soaper_id, donor FROM channels WHERE channel_id = %s", (channel_id,))
         if row:
-            serial = serial or row["serial"] or row["exefs_serial"]
+            serial = serial or real(row["serial"]) or real(row["exefs_serial"])
             soaper_id = soaper_id or row["soaper_id"]
             donor = donor or (row["donor"] if outcome == "transfer" and kind == "SOAP" else None)
-    if serial and serial.upper() == "SKIP":
-        serial = None
 
     helpee = await resolve(guild, user_id, bot)
     if helpee:
