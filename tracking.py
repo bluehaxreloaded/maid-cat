@@ -367,7 +367,6 @@ class TrackingCog(commands.Cog):
 
         guild = getattr(ctx, "guild", None)
         member = guild.get_member(user.id) if guild else None
-        now = records.now()
 
         # Standing decides the colour: red while restricted, orange when something needs a look
         flags = []
