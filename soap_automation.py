@@ -335,6 +335,61 @@ async def send_soap_request(channel: discord.TextChannel, soaper: discord.abc.Us
     return None
 
 
+def approval_concerns(embed: discord.Embed | None) -> list[str]:
+    """What's unusual about a soap-queue request, read from its embed, so Start SOAP asks "are you sure?" first.
+    Small case notes (help buttons, typos) aren't concerns; warnings, an unsigned essential.exefs, an odd region
+    code and a serial that didn't match the essential.exefs are."""
+    if embed is None:
+        return []
+    fields = {f.name: f.value or "" for f in embed.fields}
+    concerns = []
+    if fields.get("Account Created", "").startswith("⚠️"):
+        concerns.append("Their Discord account is less than 7 days old")
+    if "⚠️" in fields.get("Previous Transfers", ""):
+        concerns.append("They had a SOAP in the last 7 days")
+    if "⚠️" in fields.get("Serial History", ""):
+        concerns.append("This serial was also SOAPed for someone else")
+    restrictions = fields.get("Restrictions", "")
+    if "⛔" in restrictions:
+        concerns.append("They're restricted right now")
+    elif restrictions:
+        concerns.append("They've been restricted before")
+    if fields.get("Signed by Nintendo", "").startswith("❌"):
+        concerns.append("Their essential.exefs isn't signed by Nintendo")
+    info = read_serial(fields.get("Serial Number", "").strip("`"))
+    if info and info.unusual:
+        concerns.append(f"Unusual region code `{info.region_code}`")
+    elif info and not info.known_region_code:
+        concerns.append(f"Region code `{info.region_code}` isn't one we know")
+    if "didn't match their essential.exefs" in fields.get("Case Notes", ""):
+        concerns.append("Their serial didn't match their essential.exefs")
+    return concerns
+
+
+class ConfirmStartView(discord.ui.View):
+    """Are you sure? for Start SOAP on a request with concerns. Shown only to the Soaper who pressed it."""
+
+    def __init__(self, queue_view: "SoapQueueView", queue_message: discord.Message, channel: discord.TextChannel):
+        super().__init__(timeout=300)
+        self.queue_view = queue_view
+        self.queue_message = queue_message
+        self.channel = channel
+
+    async def _finish(self, interaction: discord.Interaction, text: str):
+        for item in self.children:
+            item.disabled = True
+        await interaction.response.edit_message(content=text, embed=None, view=self)
+
+    @discord.ui.button(label="Yes, start it", style=discord.ButtonStyle.success, emoji="🧼")
+    async def yes_button(self, button: discord.ui.Button, interaction: discord.Interaction):
+        await self._finish(interaction, "Starting...")
+        await self.queue_view.start_soap(interaction, self.queue_message, self.channel)
+
+    @discord.ui.button(label="No", style=discord.ButtonStyle.secondary)
+    async def no_button(self, button: discord.ui.Button, interaction: discord.Interaction):
+        await self._finish(interaction, "Not started.")
+
+
 class SoapQueueView(discord.ui.View):
     """Start SOAP / Hold for Review buttons on a soap-queue request. Pressing either disables both,
     turns the request green or yellow, and says who did it in the footer.
@@ -360,13 +415,16 @@ class SoapQueueView(discord.ui.View):
         match = re.search(r"<#(\d+)>", embed.description or "") if embed else None
         return interaction.guild.get_channel(int(match.group(1))) if match else None
 
-    async def _close_request(self, interaction: discord.Interaction, action: str, color: discord.Color):
+    async def _close_request(
+        self, interaction: discord.Interaction, action: str, color: discord.Color, message: discord.Message | None = None
+    ):
         """Disable both buttons and mark the request with what was done and by who.
         Footers can't show mentions, so it's the Soaper's name and avatar, and the embed's timestamp
         (shown after the footer in each viewer's own timezone) becomes when it happened."""
+        message = message or interaction.message
         for item in self.children:
             item.disabled = True
-        embed = interaction.message.embeds[0].copy() if interaction.message.embeds else None
+        embed = message.embeds[0].copy() if message.embeds else None
         if embed is not None:
             embed.color = color
             embed.set_footer(
@@ -374,7 +432,30 @@ class SoapQueueView(discord.ui.View):
                 icon_url=interaction.user.display_avatar.url,
             )
             embed.timestamp = datetime.now(timezone.utc)
-        await interaction.message.edit(embed=embed, view=self)
+        await message.edit(embed=embed, view=self)
+
+    async def start_soap(
+        self, interaction: discord.Interaction, queue_message: discord.Message, channel: discord.TextChannel
+    ):
+        """Send the request to soap-cat and mark it approved. The interaction must already be responded to."""
+        try:
+            queue_message = await queue_message.channel.fetch_message(queue_message.id)
+        except discord.HTTPException:
+            await interaction.followup.send("That request is gone.", ephemeral=True)
+            return
+        embed = queue_message.embeds[0] if queue_message.embeds else None
+        if embed and embed.footer and embed.footer.text:
+            await interaction.followup.send(f"Already handled: {embed.footer.text}.", ephemeral=True)
+            return
+        error = await send_soap_request(channel, interaction.user)
+        if error:
+            # Buttons stay enabled so it can be tried again or held for review
+            await interaction.followup.send(error, ephemeral=True)
+            return
+
+        await self._close_request(interaction, "Approved for SOAP", discord.Color.green(), queue_message)
+        await interaction.followup.send(f"Started SOAP in {channel.mention}.", ephemeral=True)
+        await mark_soap_approved(channel)
 
     @discord.ui.button(
         label="Start SOAP",
@@ -390,16 +471,20 @@ class SoapQueueView(discord.ui.View):
             await interaction.response.send_message("That SOAP channel doesn't exist anymore.", ephemeral=True)
             return
 
-        await interaction.response.defer()
-        error = await send_soap_request(channel, interaction.user)
-        if error:
-            # Buttons stay enabled so it can be tried again or held for review
-            await interaction.followup.send(error, ephemeral=True)
+        concerns = approval_concerns(interaction.message.embeds[0] if interaction.message.embeds else None)
+        if concerns:
+            confirm = discord.Embed(
+                title="⚠️ Are you sure?",
+                description="This request isn't a typical one:\n" + "\n".join(f"- {c}" for c in concerns),
+                color=discord.Color.orange(),
+            )
+            await interaction.response.send_message(
+                embed=confirm, view=ConfirmStartView(self, interaction.message, channel), ephemeral=True
+            )
             return
 
-        await self._close_request(interaction, "Approved for SOAP", discord.Color.green())
-        await interaction.followup.send(f"Started SOAP in {channel.mention}.", ephemeral=True)
-        await mark_soap_approved(channel)
+        await interaction.response.defer()
+        await self.start_soap(interaction, interaction.message, channel)
 
     @discord.ui.button(
         label="Hold for Review",
