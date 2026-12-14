@@ -53,3 +53,13 @@ def test_serials_match_allows_one_extra_check_digit():
     assert not serials_match("YJM12345679", "YJM12345678")
     assert not serials_match("YJM1234567845", "YJM12345678")
     assert not serials_match("", "YJM12345678")
+
+
+def test_typed_letter_o_after_prefix_is_a_zero():
+    assert read_serial("CWO12345678").serial == "CW012345678"
+
+
+def test_unknown_model_and_region_letters():
+    for serial in ("HV412607576", "GW412607576", "AX412607576"):
+        info = read_serial(serial)
+        assert info.model is None or info.region is None
