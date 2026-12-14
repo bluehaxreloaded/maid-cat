@@ -21,3 +21,22 @@ def test_transfer_lines_show_everything_recorded():
     assert "**Soaper:** <@2>" in lines
     assert "**Serial:** `YJM12345678`" in lines
     assert "**Donor:** `blue_3`" in lines
+
+
+def test_json_serial_reads_the_secinfo():
+    import base64
+    import json
+
+    from undo_soap import json_serial
+
+    secinfo = bytes(0x102) + b"yjm12345678".ljust(0xF, b"\x00")
+    assert json_serial(json.dumps({"secureinfo": base64.b64encode(secinfo).decode()})) == "YJM12345678"
+
+
+def test_original_region_fills_in_country_and_language():
+    import json
+
+    from undo_soap import original_region
+
+    assert original_region(json.dumps({"region": "JPN", "language": "ja"})) == ("JPN", "JP", "ja")
+    assert original_region(json.dumps({"region": "EUR", "country": "DE", "language": "de"})) == ("EUR", "DE", "de")
