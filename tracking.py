@@ -2,6 +2,7 @@
 Also has .helpee, .note, .leaderboard, .topusers, .soaplimit and .importhistory."""
 
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 
 import discord
@@ -10,6 +11,8 @@ from discord.ext.bridge import BridgeOption
 
 import db
 import records
+from exefs import console_id
+from serial import read_serial
 from constants import RESTRICTED_ROLE_ID, BAN_LOG_ID
 from perms import _has_role_or_higher, command_with_perms
 
@@ -37,6 +40,33 @@ for _period, _words in {
     for _word in _words:
         SOAP_LIMIT_PERIOD_WORDS[_word] = _period
 SOAP_LIMIT_PERIOD_WORDS[""] = None
+
+
+USER_MENTION_RE = re.compile(r"^<@!?(\d{15,20})>$")
+CHANNEL_MENTION_RE = re.compile(r"^<#(\d{15,20})>$")
+ID_RE = re.compile(r"^\d{15,20}$")
+CONSOLE_ID_RE = re.compile(r"^[0-9a-fA-F]{6,64}$")
+CONSOLE_SIGHTINGS_SHOWN = 8
+
+
+def console_query(text: str) -> dict:
+    """What a .console search could mean, as console_lookup arguments. Anything it could be is searched:
+    a user (mention or ID), a channel (mention or ID), a serial, or the start of a console ID."""
+    text = text.strip()
+    query = {}
+    if m := USER_MENTION_RE.match(text):
+        query["user_ids"] = (int(m.group(1)),)
+    elif m := CHANNEL_MENTION_RE.match(text):
+        query["channel_ids"] = (int(m.group(1)),)
+    elif ID_RE.match(text):
+        query["user_ids"] = query["channel_ids"] = (int(text),)
+    else:
+        info = read_serial(text)
+        if info is not None or records.SERIAL_BASE_RE.match(text.upper()):
+            query["serial"] = info.serial if info else text.upper()
+        if CONSOLE_ID_RE.match(text):
+            query["prefix"] = text.lower()
+    return query
 
 
 def _ts(dt: datetime | None, style: str = "f") -> str:
@@ -364,6 +394,7 @@ class TrackingCog(commands.Cog):
         except Exception as e:
             return await self._reply(ctx, content=f"Could not read the database: {e}")
         limit = await records.soap_limit_for(user) if row and row["soap_count"] else None
+        consoles = await records.console_lookup(user_ids=(user.id,)) or []
 
         guild = getattr(ctx, "guild", None)
         member = guild.get_member(user.id) if guild else None
@@ -400,8 +431,18 @@ class TrackingCog(commands.Cog):
         embed.set_author(name=name, icon_url=user.display_avatar.url)
         embed.set_footer(text="Bluehax Records")
 
+        def add_consoles():
+            # Shown even before their first transfer, since that's when a console someone else used matters most
+            if not consoles:
+                return
+            lines = [records.console_summary(c, for_user=user.id) for c in consoles[:5]]
+            if any("⚠️" in line for line in lines) and embed.color in (discord.Color.green(), discord.Color.light_grey()):
+                embed.color = discord.Color.orange()
+            embed.add_field(name="Consoles", value="\n".join(lines)[:1024], inline=False)
+
         if not row and not soaper:
             embed.add_field(name="History", value="No SOAP or NNID transfers on record.", inline=False)
+            add_consoles()
             if notes:
                 self._add_notes_field(embed, notes, note_count["n"] if note_count else len(notes), guild)
             return await self._reply(ctx, embed=embed)
@@ -467,6 +508,8 @@ class TrackingCog(commands.Cog):
                 lines.append(line)
             embed.add_field(name="Recent Channels", value="\n".join(lines)[:1024], inline=False)
 
+        add_consoles()
+
         if soaper and (soaper["soap_count"] or soaper["nnid_count"]):
             embed.add_field(
                 name="As a Soaper",
@@ -475,6 +518,71 @@ class TrackingCog(commands.Cog):
                 f"last {_ts(soaper['last_soap_at'], 'R')}",
                 inline=False,
             )
+        await self._reply(ctx, embed=embed)
+
+    @command_with_perms(
+        min_role="Soaper",
+        name="console",
+        aliases=["consoles", "lookupconsole", "fingerprint"],
+        help="Find the consoles behind a user, serial, channel or console ID, and everyone who used them",
+    )
+    async def console(self, ctx, *, search: BridgeOption(str, "A user, user ID, serial, channel or console ID")):
+        if not db.enabled():
+            return await self._reply(ctx, content="The database isn't set up.")
+        query = console_query(search)
+        shown = discord.utils.escape_markdown(search.strip())[:40]
+        if not query:
+            return await self._reply(
+                ctx, content=f"`{shown}` isn't a user, serial, channel or console ID (at least 6 characters)."
+            )
+        consoles = await records.console_lookup(**query)
+        if consoles is None:
+            return await self._reply(ctx, content="Couldn't read the database. Please try again.")
+        if not consoles:
+            return await self._reply(
+                ctx,
+                content=f"No consoles on record for `{shown}`. Consoles are recorded when a helpee uploads their "
+                "essential.exefs to Maidy.",
+            )
+
+        color = discord.Color.blue()
+        embed = discord.Embed(
+            title="🖥️ Console Lookup",
+            description=(search.strip() if USER_MENTION_RE.match(search.strip()) or CHANNEL_MENTION_RE.match(search.strip())
+                         else f"`{shown}`")
+            + f" · {len(consoles)} console{'s' if len(consoles) != 1 else ''}"
+            + (" (the most recent)" if len(consoles) >= records.CONSOLE_LOOKUP_LIMIT else ""),
+        )
+        for c in consoles[:6]:
+            sightings = c["sightings"]
+            people = {r["user_id"] for r in sightings}
+            serials = {r["serial_base"] for r in sightings if r["serial_base"]}
+            heading = []
+            if len(people) > 1:
+                heading.append(f"⚠️ {len(people)} people")
+            if len(serials) > 1:
+                heading.append(f"⚠️ {len(serials)} serials")
+            if any(r["restricted"] for r in sightings):
+                color = discord.Color.red()
+            elif heading and color == discord.Color.blue():
+                color = discord.Color.orange()
+            lines = [" · ".join(heading)] if heading else []
+            for r in sightings[:CONSOLE_SIGHTINGS_SHOWN]:
+                bits = [f"<@{r['user_id']}>" + (" ⛔" if r["restricted"] else "")]
+                if r["serial"]:
+                    bits.append(f"`{r['serial']}`")
+                bits.append(f"<#{r['channel_id']}>")
+                when = _ts(r["first_seen"], "d")
+                if r["last_seen"].date() != r["first_seen"].date():
+                    when += f" to {_ts(r['last_seen'], 'd')}"
+                bits.append(when)
+                lines.append(" · ".join(bits))
+            if len(sightings) > CONSOLE_SIGHTINGS_SHOWN:
+                lines.append(f"...and {len(sightings) - CONSOLE_SIGHTINGS_SHOWN} more")
+            embed.add_field(name=f"Console {console_id(c['fingerprint'])}", value="\n".join(lines)[:1024], inline=False)
+        if len(consoles) > 6:
+            embed.set_footer(text=f"Showing 6 of {len(consoles)}. Search a console ID to see one.")
+        embed.color = color
         await self._reply(ctx, embed=embed)
 
     # ---------- notes ----------

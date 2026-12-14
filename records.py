@@ -707,6 +707,78 @@ async def console_history(fingerprint: str, user_id: int, serial: str | None) ->
         "other_serials": [{"serial": serials[b], "restricted": b in restricted} for b in serials],
     }
 
+
+CONSOLE_LOOKUP_LIMIT = 10  # consoles one lookup returns at most
+
+
+@quiet
+async def console_lookup(
+    *, user_ids: tuple[int, ...] = (), serial: str | None = None, prefix: str | None = None, channel_ids: tuple[int, ...] = ()
+) -> list[dict] | None:
+    """Every console matching any of: uploaded by one of these users, seen with this serial, a fingerprint
+    starting with this prefix, or uploaded in one of these channels. Each one comes with all its sightings,
+    so other people who used it show up too: [{fingerprint, sightings: [...]}], most recently seen first."""
+    where, params = [], []
+    if user_ids:
+        where.append(f"user_id IN ({', '.join(['%s'] * len(user_ids))})")
+        params += user_ids
+    if channel_ids:
+        where.append(f"channel_id IN ({', '.join(['%s'] * len(channel_ids))})")
+        params += channel_ids
+    if serial_base(serial):
+        where.append("serial_base = %s")
+        params.append(serial_base(serial))
+    if prefix:
+        where.append("fingerprint LIKE %s")
+        params.append(prefix.lower() + "%")
+    if not where:
+        return []
+    found = await db.fetchall(
+        f"""SELECT fingerprint, MAX(last_seen) AS seen FROM console_sightings WHERE {' OR '.join(where)}
+            GROUP BY fingerprint ORDER BY seen DESC LIMIT {CONSOLE_LOOKUP_LIMIT}""",
+        tuple(params),
+    )
+    if not found:
+        return []
+    fingerprints = [r["fingerprint"] for r in found]
+    rows = await db.fetchall(
+        f"""SELECT cs.*, u.username, u.restriction FROM console_sightings cs
+            LEFT JOIN users u ON u.user_id = cs.user_id
+            WHERE cs.fingerprint IN ({', '.join(['%s'] * len(fingerprints))}) ORDER BY cs.last_seen DESC""",
+        tuple(fingerprints),
+    )
+    consoles = {fp: {"fingerprint": fp, "sightings": []} for fp in fingerprints}
+    for r in rows:
+        r["restricted"] = (r["restriction"] or "none") != "none"
+        consoles[r["fingerprint"]]["sightings"].append(r)
+    return list(consoles.values())
+
+
+def console_summary(console: dict, *, for_user: int | None = None, for_serial: str | None = None) -> str:
+    """One line about a console from console_lookup for .helpee and .serialhistory: its ID, then who else
+    used it and which other serials it had, leaving out the user or serial being looked up."""
+    from exefs import console_id
+
+    people = []
+    for r in console["sightings"]:
+        if r["user_id"] != for_user and r["user_id"] not in people:
+            people.append(r["user_id"])
+    serials = []
+    for r in console["sightings"]:
+        if r["serial_base"] and r["serial_base"] != serial_base(for_serial) and r["serial"] not in serials:
+            serials.append(r["serial"])
+    restricted = {r["user_id"] for r in console["sightings"] if r["restricted"]}
+    bits = [f"`{console_id(console['fingerprint'])}`"]
+    if people:
+        names = ", ".join(f"<@{u}>" + (" ⛔" if u in restricted else "") for u in people[:5])
+        warn = for_user is not None or len(people) > 1
+        bits.append(("⚠️ " if warn else "") + ("also uploaded by " if for_user else "uploaded by ") + names)
+    if serials and for_serial:
+        bits.append("⚠️ also seen with " + ", ".join(f"`{s}`" for s in serials[:3]))
+    elif len(serials) > 1:
+        bits.append("⚠️ seen with " + ", ".join(f"`{s}`" for s in serials[:3]))
+    return " · ".join(bits)
+
 # ---------- refusing restricted users ----------
 
 BLOCKED_FOOTER = "Think this is a mistake? Ask in #soap-help."

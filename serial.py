@@ -289,6 +289,13 @@ class SerialCog(commands.Cog):
         else:
             embed.add_field(name="Transfers", value="None on record.", inline=False)
 
+        consoles = await records.console_lookup(serial=info.serial) or []
+        if consoles:
+            lines = [records.console_summary(c, for_serial=info.serial) for c in consoles[:5]]
+            if any("⚠️" in line for line in lines) and embed.color == discord.Color.blue():
+                embed.color = discord.Color.orange()
+            embed.add_field(name="Consoles", value="\n".join(lines)[:1024], inline=False)
+
         if restrictions:
             lines = []
             for r in restrictions:
