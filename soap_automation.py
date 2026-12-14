@@ -2250,7 +2250,7 @@ class SOAPAutomationCog(commands.Cog):
                 await records.recent_system_transfer(serial_number) if serial_number not in (None, "SKIP") else None
             )
             if last_transfer:
-                ready = int((last_transfer + timedelta(days=7)).timestamp())
+                ready = int((last_transfer.replace(tzinfo=timezone.utc) + timedelta(days=7)).timestamp())
                 add_case_note(
                     target_channel,
                     f"Came back as a lottery, but this serial had a system transfer on {last_transfer:%Y-%m-%d}, "
