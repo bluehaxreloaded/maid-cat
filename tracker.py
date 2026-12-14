@@ -51,6 +51,11 @@ class TrackerCog(commands.Cog):
         soap_count += 1
         self._save_counts_to_file(soap_count, nnid_count)
 
+    def decrement_soap_count(self):
+        """Take one off the SOAP count, for a SOAP recorded by mistake (does not update voice channels)"""
+        soap_count, nnid_count = self._read_counts()
+        self._save_counts_to_file(max(soap_count - 1, 0), nnid_count)
+
     def increment_nnid_count(self):
         """Increment NNID count and save to file (does not update voice channels)"""
         soap_count, nnid_count = self._read_counts()

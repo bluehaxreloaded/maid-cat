@@ -28,6 +28,7 @@ bot.load_extension("status")
 bot.load_extension("presence")
 bot.load_extension("stats")
 bot.load_extension("donor_upload")
+bot.load_extension("undo_soap")
 
 
 @bot.event  # actually show things on error

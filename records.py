@@ -252,6 +252,34 @@ async def record_transfer(
 
 
 @quiet
+async def latest_soap(channel_id: int) -> dict | None:
+    """The most recent SOAP recorded for a channel, for .undosoap."""
+    return await db.fetchone(
+        """SELECT id, user_id, outcome, method, serial, donor, soaper_id, completed_at FROM transfers
+           WHERE channel_id = %s AND kind = 'SOAP' ORDER BY completed_at DESC, id DESC LIMIT 1""",
+        (channel_id,),
+    )
+
+
+@quiet
+async def remove_transfer(transfer: dict, channel_id: int) -> bool:
+    """Take back a transfer recorded by mistake, and put the channel's, helpee's and Soaper's counts and dates
+    back to how they were without it. Returns True if it was removed."""
+    removed = await db.execute("DELETE FROM transfers WHERE id = %s", (transfer["id"],))
+    if not removed:
+        return False
+    await db.execute(
+        """UPDATE channels SET completed_at = (SELECT MAX(completed_at) FROM transfers WHERE channel_id = %s)
+           WHERE channel_id = %s""",
+        (channel_id, channel_id),
+    )
+    await refresh_user_counts(transfer["user_id"])
+    if transfer["soaper_id"]:
+        await refresh_soaper_counts(transfer["soaper_id"])
+    return True
+
+
+@quiet
 async def record_eshop_answer(channel_id: int, works: bool, answered_by: int) -> bool:
     """Save the answer to "Does the eShop launch successfully?" on the channel's latest SOAP.
     A SOAP answered no doesn't count toward the SOAP limit."""

@@ -1046,7 +1046,7 @@ class SoapCog(commands.Cog):  # SOAP commands
     @command_with_perms(
         min_role="Soaper",
         name="deletechannel",
-        aliases=["deletesoap", "desoap", "unsoup", "spoon", "unsoap", "desoup", "delnnid"],
+        aliases=["deletesoap", "desoap", "unsoup", "spoon", "desoup", "delnnid"],
         help="Deletes SOAP or NNID channel",
     )
     async def deletesoap_command(
