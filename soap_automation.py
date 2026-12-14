@@ -486,6 +486,7 @@ class SoapQueueView(discord.ui.View):
         channel = self._request_channel(interaction)
         if channel is None:
             await interaction.response.send_message("That SOAP channel doesn't exist anymore.", ephemeral=True)
+            await gray_out_request(interaction.message, "Channel deleted before it was started")
             return
 
         request = interaction.message.embeds[0] if interaction.message.embeds else None
@@ -519,6 +520,7 @@ class SoapQueueView(discord.ui.View):
         channel = self._request_channel(interaction)
         if channel is None:
             await interaction.response.send_message("That SOAP channel doesn't exist anymore.", ephemeral=True)
+            await gray_out_request(interaction.message, "Channel deleted before it was started")
             return
 
         # Same as .manual, which replies to the Soaper with how it went
@@ -542,6 +544,41 @@ class SoapQueueView(discord.ui.View):
         await delete_awaiting_message(channel)
         await channel.send(embed=manual_embed)
         await self._close_request(interaction, "Held for review", discord.Color.yellow())
+
+
+async def close_queue_request(guild: discord.Guild, channel_id: int, action: str):
+    """Gray out a channel's soap-queue request that nobody acted on, because the channel closed or moved
+    before it was started, so it doesn't sit there with working buttons. Requests a Soaper already handled
+    (they have a footer) are left alone."""
+    queue_id = getattr(constants, "SOAP_QUEUE_CHANNEL_ID", None)
+    queue = guild.get_channel(queue_id) if queue_id else None
+    if queue is None:
+        return
+    try:
+        async for message in queue.history(limit=100):
+            if message.author.id != guild.me.id or not message.embeds:
+                continue
+            embed = message.embeds[0]
+            if f"<#{channel_id}>" not in (embed.description or ""):
+                continue
+            if embed.footer and embed.footer.text:
+                return  # newest request for this channel was already handled
+            await gray_out_request(message, action)
+            return
+    except discord.HTTPException as e:
+        print(f"Could not close the soap-queue request for channel {channel_id}: {e}")
+
+
+async def gray_out_request(message: discord.Message, action: str):
+    """Turn a soap-queue request gray with its buttons disabled, saying why in the footer."""
+    embed = message.embeds[0].copy()
+    embed.color = discord.Color.dark_grey()
+    embed.set_footer(text=action)
+    embed.timestamp = datetime.now(timezone.utc)
+    view = SoapQueueView()
+    for item in view.children:
+        item.disabled = True
+    await message.edit(embed=embed, view=view)
 
 
 def essential_signed(channel_id: int, user_id: int | None) -> bool | None:
@@ -1836,8 +1873,18 @@ class SOAPAutomationCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel):
-        """A deleted channel's essential.exefs isn't needed anymore."""
+        """A deleted channel's essential.exefs isn't needed anymore, and its soap-queue request can't be started."""
         forget_essential(channel)
+        if getattr(channel, "category_id", None) == SOAP_CHANNEL_CATEGORY_ID:
+            await close_queue_request(channel.guild, channel.id, "Channel deleted before it was started")
+
+    @commands.Cog.listener()
+    async def on_guild_channel_update(self, before: discord.abc.GuildChannel, after: discord.abc.GuildChannel):
+        """A SOAP channel archived before its request was started can't be started from soap-queue anymore, so gray
+        out its request. Moves to Manual SOAPs are left out: Hold for Review labels the request itself."""
+        if before.category_id != SOAP_CHANNEL_CATEGORY_ID or after.category_id in (SOAP_CHANNEL_CATEGORY_ID, MANUAL_SOAP_CATEGORY_ID):
+            return
+        await close_queue_request(after.guild, after.id, "Channel closed before it was started")
 
     @discord.slash_command(
         name="essential",
