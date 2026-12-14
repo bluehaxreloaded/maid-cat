@@ -14,7 +14,7 @@ from helpee import helpee_id
 # (the 9th digit on the console's sticker, which isn't stored in secinfo)
 SERIAL_RE = re.compile(r"^([A-Z])([A-Z]{1,2})(\d{8})(\d)?$")
 # Same, but allowing letters that are easy to type instead of digits; no real prefix uses O, I or L
-TYPO_SERIAL_RE = re.compile(r"^([A-Z]{2,3})([0-9OIL]{8,9})$")
+TYPO_SERIAL_RE = re.compile(r"^([A-HJKMNP-Z]{2,3})([0-9OIL]{8,9})$")
 DIGIT_TYPOS = str.maketrans({"O": "0", "I": "1", "L": "1"})
 SERIAL_IN_TEXT_RE = re.compile(r"\b([A-Z]{2,3}\d{8,9})\b")
 
