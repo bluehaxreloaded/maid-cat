@@ -68,3 +68,5 @@ def test_serial_region_group():
     assert serial_region_group(read_serial("SEF12345678")) == "Europe"
     assert serial_region_group(read_serial("SAF12345678")) == "Europe"
     assert serial_region_group(read_serial("SKF12345678")) is None
+    assert serial_region_group(read_serial("CB12345678")) == "USA"
+    assert serial_region_group(read_serial("CS12345678")) == "USA"
