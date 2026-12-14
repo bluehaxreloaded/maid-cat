@@ -43,15 +43,15 @@ PERIODS = {
 CHARTS = {
     "summary": "Summary",
     "activity": "SOAPs and NNIDs",
-    "regions": "SOAPs by region",
-    "models": "SOAPs by model",
-    "methods": "SOAP methods",
-    "errors": "Top error codes",
-    "hours": "Busiest hours (Pacific time)",
+    "regions": "SOAPs by Region",
+    "models": "SOAPs by Model",
+    "methods": "SOAP Methods",
+    "errors": "Top Error Codes",
+    "hours": "Busiest Hours (Pacific Time)",
     "soapers": "Top Soapers",
-    "waits": "SOAP wait times",
-    "donors": "Transfers by donor pool",
-    "returning": "New vs returning helpees",
+    "waits": "SOAP Wait Times",
+    "donors": "Transfers by Donor Pool",
+    "returning": "New vs. Returning Helpees",
 }
 
 
