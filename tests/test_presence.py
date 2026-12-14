@@ -9,7 +9,7 @@ def test_all_lines():
         "🔄 Transferring 𝟕𝟎 NNIDs...",
         "🧹 Assisting 𝟑𝟏𝟎𝟎 helpees...",
         "🛁 Washing 𝟏 console now...",
-        "✨ 𝟒𝟐 sparkling clean consoles this week",
+        "✨ 𝟒𝟐 SOAPs this week",
         "🐾 Keeping 𝟐𝟓 Soapers company...",
     ]
 

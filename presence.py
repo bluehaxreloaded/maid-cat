@@ -41,7 +41,7 @@ def status_lines(counts: dict) -> list[str]:
         lines.append(f"🛁 Washing {bold(n)} console{'s' if n != 1 else ''} now...")
     if counts.get("week"):
         n = counts["week"]
-        lines.append(f"✨ {bold(n)} sparkling clean console{'s' if n != 1 else ''} this week")
+        lines.append(f"✨ {bold(n)} SOAP{'s' if n != 1 else ''} this week")
     if counts.get("soapers"):
         lines.append(f"🐾 Keeping {bold(counts['soapers'])} Soapers company...")
     return lines or ["🧼 Ready to SOAP"]
