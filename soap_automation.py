@@ -1424,14 +1424,14 @@ class EshopVerificationView(discord.ui.View):
         if is_manual_soap:
             completion_embed = discord.Embed(
                 title="✅ You're all set!",
-                description="Services such as Pokemon Bank, Nintendo Network IDs, System Transfers, and the Nintendo eShop should now be working. You'll also be able to create a new Nintendo Network ID for your new region.\n\nSince this channel was created manually, **please let a Soaper know to close this channel** if you don't have any further questions.",
+                description="Services such as Pokémon Bank, Nintendo Network IDs, System Transfers, and the Nintendo eShop should now be working. You'll also be able to create a new Nintendo Network ID for your new region.\n\nSince this channel was created manually, **please let a Soaper know to close this channel** if you don't have any further questions.",
                 color=discord.Color.blurple(),
             )
             view = None  # Don't show any buttons for manual SOAP channels
         else:
             completion_embed = discord.Embed(
                 title="❔ Do you have any further questions?",
-                description="Services such as Pokemon Bank, Nintendo Network IDs, System Transfers, and the Nintendo eShop should now be working. You'll also be able to create a new Nintendo Network ID for your new region. \n\n**Please click one of the buttons below.**",
+                description="Services such as Pokémon Bank, Nintendo Network IDs, System Transfers, and the Nintendo eShop should now be working. You'll also be able to create a new Nintendo Network ID for your new region. \n\n**Please click one of the buttons below.**",
                 color=discord.Color.blurple(),
             )
             completion_embed.set_footer(

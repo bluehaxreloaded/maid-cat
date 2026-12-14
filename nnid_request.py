@@ -40,8 +40,8 @@ class FilesCheckView(discord.ui.View):
                 description="We need to have one of the following files **from your source console** to perform a transfer.\n\n"
                 "- `essential.exefs`\n"
                 "- a NAND backup\n"
-                "- `OTP.bin`\n\n"
-                "Please locate one of these files from your previous console before requesting.",
+                "- `OTP.bin` and your source console's serial number\n\n"
+                "Please find one of these from your source console before requesting.",
                 color=discord.Color.red(),
             )
             embed.set_footer(
@@ -52,12 +52,12 @@ class FilesCheckView(discord.ui.View):
         elif files_answer == "unsure":
             embed = discord.Embed(
                 title="❓ What Files Do I Need?",
-                description="To perform a transfer, you need one of the folllowing files **from your source console** (the console you originally had the NNID on). You were asked to back up your NAND when you originally modded your console, look at all of your backups to see if you can find one of these files.",
+                description="To do a transfer, we need one of the following **from your source console** (the console your NNID is on now). You were asked to back up your NAND when you modded your console, so check all of your backups for one of these.",
                 color=discord.Color.orange(),
             )
             embed.add_field(
-                name="You must have one of the following files from your source console:",
-                value="- `essential.exefs`\n- a NAND backup\n- `OTP.bin`",
+                name="Accepted files",
+                value="- `essential.exefs`\n- a NAND backup\n- `OTP.bin` and your source console's serial number",
                 inline=False,
             )
             await interaction.response.edit_message(embed=embed, view=None)
@@ -289,7 +289,7 @@ class CFWCheckView(discord.ui.View):
         if cfw_answer == "no":
             embed = discord.Embed(
                 title="🔒 Unable to Request NNID Transfer",
-                description="Your target console must be on custom firmware to receive a NNID transfer.\n\n"
+                description="Your target console must be on custom firmware to receive an NNID transfer.\n\n"
                 "Please visit the guide below to mod your console:",
                 color=discord.Color.red(),
             )
@@ -367,7 +367,7 @@ class CFWCheckView(discord.ui.View):
         elif channel:  # channel already exists
             embed = discord.Embed(
                 title="⚠️ Channel Already Exists",
-                description=f"A NNID channel already exists for {interaction.user.mention}\n\n"
+                description=f"An NNID channel already exists for {interaction.user.mention}\n\n"
                 f"Channel: {channel.mention}",
                 color=discord.Color.orange(),
             )
@@ -406,7 +406,7 @@ class NNIDRequestView(discord.ui.View):
         if existing_channel:
             embed = discord.Embed(
                 title="⚠️ Channel Already Exists",
-                description=f"You already have a NNID channel!\n\n"
+                description=f"You already have an NNID channel!\n\n"
                 f"Please go to: {existing_channel.mention}",
                 color=discord.Color.orange(),
             )
@@ -467,17 +467,17 @@ class NNIDRequestCog(commands.Cog):
         """Helper method to create the NNID request embed and view"""
         embed = discord.Embed(
             title="🔄 NNID Transfer Request",
-            description="This is where you can request a NNID Transfer, which allows you to transfer your Nintendo Network ID from one console to another console.\n\n"
+            description="This is where you can request an NNID transfer, which moves your Nintendo Network ID from one console to another.\n\n"
             "**Before requesting:**\n"
             "- Ensure you have one of the following files from your *source console* (where the NNID currently is):\n"
             "  - `essential.exefs`\n"
             "  - NAND backup\n"
-            "  - `OTP.bin`\n"
+            "  - `OTP.bin` and your source console's serial number\n"
             "- Be ready to get files off your *target console* (where you want to transfer to)\n"
-            "- Have both the serial numbers of your source and target consoles ready",
+            "- Have your target console's serial number ready, and your source console's if you have it",
             color=discord.Color.orange(),
         )
-        embed.set_footer(text="Click the button below to request a NNID transfer.")
+        embed.set_footer(text="Click the button below to request an NNID transfer.")
         view = NNIDRequestView()
 
         # Try to load the image file

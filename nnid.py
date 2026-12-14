@@ -42,11 +42,11 @@ class NNIDCog(commands.Cog):  # NNID commands
             "5. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you do not have a PC available, ask us about a solution\n"
             "6. Navigate to `/gm9/out/`, where `essential.exefs` should be located\n"
             "7. Rename the `essential.exefs` file to `TARGET_essential.exefs` and upload it to this channel\n"
-            "8. Provide your source console's serial number below if possible\n"
+            "8. Provide your source console's serial number below if you have it (you need it if you only have an `OTP.bin`)\n"
             "9. Provide your target console's serial number below\n"
             "10. Locate your previous console's `essential.exefs`\n"
-            "    - If you only have a NAND backup or a `SecureInfo_A` or `SecureInfo_B` file with an OTP file, let us know and we will provide further instructions.\n"
-            "    - If you cannot find an essential.exefs, NAND backup, or SecureInfo file with an OTP file, we unfortunately cannot perform the NNID transfer. Please try your best to find one of these files, let us know if you need help.\n"
+            "    - If you only have a NAND backup or an `OTP.bin`, let us know and we will give you further instructions.\n"
+            "    - If you can't find an `essential.exefs`, NAND backup, or `OTP.bin`, we can't do the NNID transfer. Let us know if you need help looking.\n"
             "11. Rename the file to `SOURCE_essential.exefs` and upload it to this channel\n"
             "12. Please wait for someone to assist you",
             color=discord.Color.orange(),

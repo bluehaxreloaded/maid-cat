@@ -135,7 +135,7 @@ class EshopResolutionView(discord.ui.View):
         completion_embed = discord.Embed(
             title="❔ Do you have any further questions?",
             description=(
-                "Services such as Pokemon Bank, Nintendo Network IDs, System Transfers, "
+                "Services such as Pokémon Bank, Nintendo Network IDs, System Transfers, "
                 "and the Nintendo eShop should now be working. You'll also be able to create "
                 "a new Nintendo Network ID for your new region.\n\n"
                 "**Please click one of the buttons below.**"
@@ -305,7 +305,7 @@ class ErrorCodeModal(discord.ui.Modal):
                     f"{interaction.user.mention}, error codes are in the format **XXX-XXXX**.\n\n"
                     "Please double-check the error screen on your 3DS. The code is shown at the top as:\n"
                     "**Error Code: XXX-XXXX**.\n\n"
-                    "If you don't see an error code or you're unsure, you can go back to the SOAP helper menu."
+                    "If there's no error code on screen, press **There is no error code**. For anything else, press **I need something else**."
                 ),
                 color=discord.Color.orange(),
             )
@@ -657,8 +657,8 @@ class SoapHelperDropdown(discord.ui.Select):
                 value="eshop_not_working",
             ),
             discord.SelectOption(
-                label="Pokèmon Bank still doesn't work",
-                description="Getting an error when opening Pokèmon Bank",
+                label="Pokémon Bank still doesn't work",
+                description="Getting an error when opening Pokémon Bank",
                 emoji="📦",
                 value="pokemon_bank_not_working",
             ),
@@ -790,7 +790,7 @@ class SoapHelperDropdown(discord.ui.Select):
                     "- Hold START while powering on your console. This will boot you into GodMode9.\n"
                     "- Go to `[2:] SYSNAND TWLN` -> `sys` -> `log` -> `inspect.log`\n"
                     "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
-                    "The correct serial number (three-letter prefix followed by nine numbers) should be in the file."
+                    "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file."
                 ),
                 color=discord.Color.blue(),
             )
