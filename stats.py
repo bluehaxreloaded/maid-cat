@@ -11,7 +11,7 @@ import re
 import statistics
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import discord
 from discord.ext import commands
@@ -40,6 +40,7 @@ PERIODS = {
     "all": ("all time", None),
 }
 CHARTS = {
+    "summary": "Summary",
     "activity": "SOAPs and NNID transfers over time",
     "regions": "SOAPs by console region",
     "models": "SOAPs by console model",
@@ -55,8 +56,9 @@ CHARTS = {
 
 @dataclass
 class Chart:
-    png: bytes
+    png: bytes | None  # None for the summary, which is only text
     summary: str
+    fields: list[tuple[str, str]] = ()
 
 
 def _since(period: str, today: date) -> datetime | None:
@@ -450,6 +452,9 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
             summary += "\nThe helpee and Soaper split starts with channels opened after this update"
         return Chart(png, summary)
 
+    if chart == "summary":
+        return await build_summary(period, label, since, today, bot, guild)
+
     rows = await _transfers(since)
     soaps = [r for r in rows if r["kind"] == "SOAP"]
     nnids = len(rows) - len(soaps)
@@ -520,6 +525,75 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
     return Chart(png, summary)
 
 
+def change_text(now: int, before: int) -> str:
+    """How a count moved against the period before, like "up 12%"."""
+    if not before:
+        return "nothing the period before" if now else ""
+    change = (now - before) / before
+    if abs(change) < 0.005:
+        return "same as the period before"
+    return f"{'up' if change > 0 else 'down'} {abs(change):.0%} on the period before"
+
+
+async def build_summary(period: str, label: str, since: datetime | None, today: date, bot, guild) -> Chart:
+    """The numbers at a glance, as embed fields instead of a chart."""
+    rows = await _transfers(since)
+    if not rows:
+        raise ValueError(f"No SOAPs or NNID transfers in {label}.")
+    soaps = [r for r in rows if r["kind"] == "SOAP"]
+    nnids = len(rows) - len(soaps)
+    fields = []
+
+    soap_line, nnid_line = f"**{len(soaps)}**", f"**{nnids}**"
+    if since is not None:
+        before = await _transfers(since - (datetime(today.year, today.month, today.day) + timedelta(days=1) - since), since)
+        soap_before = sum(r["kind"] == "SOAP" for r in before)
+        for kind, now, then in (("soap", len(soaps), soap_before), ("nnid", nnids, len(before) - soap_before)):
+            if text := change_text(now, then):
+                if kind == "soap":
+                    soap_line += f"\n-# {text}"
+                else:
+                    nnid_line += f"\n-# {text}"
+    fields += [("SOAPs", soap_line), ("NNID transfers", nnid_line)]
+
+    history = await db.fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
+    new = returning_counts(history, since)[RETURN_GROUPS[0]]
+    fields.append(("Helpees", f"**{len({r['user_id'] for r in soaps})}**\n-# {new} new"))
+
+    query = "SELECT created_at, essential_uploaded_at, completed_at FROM channels WHERE kind = 'SOAP' AND completed_at IS NOT NULL"
+    channels = await (db.fetchall(query) if since is None else db.fetchall(query + " AND completed_at >= %s", (since,)))
+    totals = [p["total"] for p in map(_wait_parts, channels) if "total" in p]
+    if totals:
+        fields.append(("Median wait", f"**{duration_text(statistics.median(totals))}**\n-# channel open to SOAP done"))
+
+    if soaps:
+        day, n = Counter(r["completed_at"].date() for r in soaps).most_common(1)[0]
+        fields.append(("Busiest day", f"**{n}** SOAPs\n-# <t:{int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp())}:D>"))
+        regions, _ = serial_groups(rows, "region")
+        if regions:
+            region, n = regions.most_common(1)[0]
+            fields.append(("Top region", f"**{region}**\n-# {n / sum(regions.values()):.0%} of SOAPs"))
+        models, _ = serial_groups(rows, "model")
+        if models:
+            model, n = models.most_common(1)[0]
+            fields.append(("Top model", f"**{model}**\n-# {n / sum(models.values()):.0%} of SOAPs"))
+
+    soapers = Counter(r["soaper_id"] for r in rows if r["soaper_id"] and not (bot.user and r["soaper_id"] == bot.user.id))
+    if soapers:
+        uid, n = soapers.most_common(1)[0]
+        fields.append(("Top Soaper", f"<@{uid}>\n-# {n} transfers"))
+    auto = sum(1 for r in rows if bot.user and r["soaper_id"] == bot.user.id)
+    if auto:
+        fields.append(("Auto-approved", f"**{auto}**\n-# {auto / max(len(soaps), 1):.0%} of SOAPs"))
+
+    errors = await (db.fetchall("SELECT code FROM error_reports") if since is None
+                    else db.fetchall("SELECT code FROM error_reports WHERE reported_at >= %s", (since,)))
+    if errors:
+        code, n = Counter(r["code"] for r in errors).most_common(1)[0]
+        fields.append(("Errors reported", f"**{len(errors)}**\n-# most often `{code}` ({n})"))
+    return Chart(None, f"The numbers for {label}", fields)
+
+
 def pick_chart_and_period(*words: str | None) -> tuple[str | None, str | None]:
     """The chart and period from the command's words, in either order, so `.stats year` and
     `.stats year regions` work too. (None, None) when a word is neither."""
@@ -565,10 +639,14 @@ class StatsCog(commands.Cog):
         except Exception as e:
             print(f"Could not draw the {chart} chart: {e!r}")
             return await ctx.respond("Couldn't make that chart. Please try again.")
-        file = discord.File(io.BytesIO(result.png), filename=f"{chart}-{period}.png")
         embed = discord.Embed(title=f"📊 {CHARTS[chart]}", description=result.summary, color=discord.Color.blue())
-        embed.set_image(url=f"attachment://{chart}-{period}.png")
+        for name, value in result.fields:
+            embed.add_field(name=name, value=value, inline=True)
         embed.set_footer(text=f"{PERIODS[period][0].capitalize()} · .stats <chart> <week|month|year|all>")
+        if result.png is None:
+            return await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        file = discord.File(io.BytesIO(result.png), filename=f"{chart}-{period}.png")
+        embed.set_image(url=f"attachment://{chart}-{period}.png")
         await ctx.respond(embed=embed, file=file)
 
 

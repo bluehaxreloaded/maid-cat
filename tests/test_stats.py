@@ -108,3 +108,13 @@ def test_returning_counts_use_all_history():
     counts = returning_counts(history, datetime(2026, 12, 10))
     assert counts == Counter({"4th SOAP or more": 1, "First SOAP": 1, "2nd or 3rd SOAP": 1})
     assert sum(returning_counts(history, None).values()) == 7
+
+
+def test_change_text():
+    from stats import change_text
+
+    assert change_text(12, 10) == "up 20% on the period before"
+    assert change_text(5, 10) == "down 50% on the period before"
+    assert change_text(10, 10) == "same as the period before"
+    assert change_text(3, 0) == "nothing the period before"
+    assert change_text(0, 0) == ""
