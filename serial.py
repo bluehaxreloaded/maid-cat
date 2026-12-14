@@ -100,6 +100,24 @@ def read_serial(text: str) -> SerialInfo | None:
     )
 
 
+def find_serial_embed():
+    """How to read the console's serial from GodMode9 (.findserial, and the serial box's "I typed it correctly")."""
+    embed = discord.Embed(
+        title="📂 Finding Your Serial Number",
+        description=(
+            "Follow these instructions to find your console's serial number.\n\n"
+            "**To find your console's serial number:**\n"
+            "- Hold START while powering on your console. This will boot you into GodMode9.\n"
+            "- Go to `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log`\n"
+            "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
+            "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file. "
+        ),
+        color=discord.Color.blue(),
+    )
+    embed.set_footer(text="You may also send us a picture if you're unsure.")
+    return embed
+
+
 def describe_serial(info: SerialInfo) -> str | None:
     """Short label like "New 3DS · JPN" for a serial, or None if neither is known."""
     parts = [p for p in (info.model, info.region) if p]

@@ -8,6 +8,7 @@ from random import randint
 import records
 import constants
 from channel_state import helpee_id
+from serial import find_serial_embed
 from constants import (
     SOAP_CHANNEL_SUFFIX,
     NNID_CHANNEL_SUFFIX,
@@ -244,20 +245,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 member_name = ctx.channel.name.removesuffix(NNID_CHANNEL_SUFFIX)
             member_obj = ctx.guild.get_member_named(member_name)
 
-        # Create embed matching the Serial Number Mismatch embed format
-        embed = discord.Embed(
-            title="📂 Finding Your Serial Number",
-            description=(
-                "Follow these instructions to find your console's serial number.\n\n"
-                "**To find your console's serial number:**\n"
-                "- Hold START while powering on your console. This will boot you into GodMode9.\n"
-                "- Go to `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log`\n"
-                "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
-                "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file. "
-            ),
-            color=discord.Color.blue(),
-        )
-        embed.set_footer(text="You may also send us a picture if you're unsure.")
+        embed = find_serial_embed()
         
         # Send with user mention if found
         if member_obj:

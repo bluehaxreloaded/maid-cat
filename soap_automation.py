@@ -37,6 +37,7 @@ from serial import (
     describe_serial,
     entered_serial,
     find_serial,
+    find_serial_embed,
     read_serial,
     serials_match,
     uploaded_essential_serial,
@@ -1101,6 +1102,22 @@ class CopySerialView(discord.ui.View):
             )
 
 
+class SerialTypedCorrectlyView(discord.ui.View):
+    """Under "That serial number doesn't look right": a helpee sure they typed the sticker correctly gets the
+    GodMode9 steps to read the serial off the console itself (the sticker can be wrong or worn)."""
+
+    def __init__(self, serial: str):
+        super().__init__(timeout=600)
+        self.serial = serial
+
+    @discord.ui.button(label="I'm sure I typed it correctly", style=discord.ButtonStyle.secondary, emoji="🔍")
+    async def typed_correctly(self, button: discord.ui.Button, interaction: discord.Interaction):
+        button.disabled = True
+        await interaction.response.edit_message(view=self)
+        add_case_note(interaction.channel, f"Said the rejected serial `{self.serial}` was typed correctly")
+        await interaction.followup.send(content=interaction.user.mention, embed=find_serial_embed())
+
+
 class SerialNumberModal(discord.ui.Modal):
     """Modal for submitting serial number (2–3 letters + 8-9 digits)."""
 
@@ -1148,6 +1165,7 @@ class SerialNumberModal(discord.ui.Modal):
             await interaction.response.send_message(
                 f"That serial number doesn't look right: **{info.serial[:2]}** isn't how a 3DS serial number starts. "
                 "Please check the letters against the sticker on your console and try again.",
+                view=SerialTypedCorrectlyView(info.serial),
                 ephemeral=True,
             )
             return
@@ -1159,6 +1177,7 @@ class SerialNumberModal(discord.ui.Modal):
             )
             await interaction.response.send_message(
                 "That serial number doesn't look right. Please check each character against the sticker on your console and try again.",
+                view=SerialTypedCorrectlyView(info.serial),
                 ephemeral=True,
             )
             return
