@@ -272,6 +272,21 @@ async def recently_recorded(channel_id: int, kind: str, minutes: int = 10) -> bo
     return row is not None
 
 
+@quiet
+async def recent_system_transfer(serial: str | None, days: int = 7) -> datetime | None:
+    """When this serial last had a SOAP with a system transfer, if it was in the last few days. A SOAP run again
+    soon after one comes back as a lottery, but the console is still on the system transfer cooldown."""
+    base = serial_base(serial)
+    if not base:
+        return None
+    row = await db.fetchone(
+        """SELECT MAX(completed_at) AS at FROM transfers WHERE kind = 'SOAP' AND outcome = 'transfer'
+           AND serial_base = %s AND completed_at > UTC_TIMESTAMP() - INTERVAL %s DAY""",
+        (base, days),
+    )
+    return utc(row["at"]) if row and row["at"] else None
+
+
 # ---------- restrictions ----------
 
 @quiet

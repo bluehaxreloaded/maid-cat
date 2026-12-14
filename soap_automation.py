@@ -1946,20 +1946,43 @@ class SOAPAutomationCog(commands.Cog):
                 if serial_number != "SKIP"
                 else "Boot the console normally (with the SD inserted into the console)"
             )
-            embed = discord.Embed(
-                title="🎉 SOAP Transfer Complete",
-                description="You won the SOAP lottery! Please follow these steps to check that everything is working:\n\n"
+            steps = (
+                "Please follow these steps to check that everything is working:\n\n"
                 f"**1.** {boot_instruction}\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and make sure the desired country is selected **before** opening the eShop.\n"
                 "**3.** If using Pretendo, switch to Nintendo Network with Nimbus.\n"
                 "**4.** Then try opening the eShop.\n"
-                "**5.** Does the eShop launch successfully?",
-                color=discord.Color.yellow(),
+                "**5.** Does the eShop launch successfully?"
             )
-            embed.set_footer(
-                text="No system transfer was needed - you can transfer to/from another 3DS right away if you want!"
+            # A SOAP run again soon after one always comes back as a lottery, but the console is still on the
+            # 7 day system transfer cooldown from the first one, so don't tell them they can transfer right away
+            last_transfer = (
+                await records.recent_system_transfer(serial_number) if serial_number not in (None, "SKIP") else None
             )
+            if last_transfer:
+                ready = int((last_transfer + timedelta(days=7)).timestamp())
+                add_case_note(
+                    target_channel,
+                    f"Came back as a lottery, but this serial had a system transfer on {last_transfer:%Y-%m-%d}, "
+                    "so the 7 day wait still applies",
+                )
+                embed = discord.Embed(
+                    title="🎉 SOAP Transfer Complete",
+                    description=f"{steps}\n\n⚠️ Your console had a system transfer recently, so you can't system "
+                    f"transfer to or from another 3DS until <t:{ready}:f>.",
+                    color=discord.Color.green(),
+                )
+                embed.set_footer(text="Otherwise, you're free to use your console as normal.")
+            else:
+                embed = discord.Embed(
+                    title="🎉 SOAP Transfer Complete",
+                    description=f"You won the SOAP lottery! {steps}",
+                    color=discord.Color.yellow(),
+                )
+                embed.set_footer(
+                    text="No system transfer was needed - you can transfer to/from another 3DS right away if you want!"
+                )
             view = EshopVerificationView()
             user_mention = f"<@{user_id}>" if user_id else None
             await target_channel.send(content=user_mention, embed=embed, view=view)
