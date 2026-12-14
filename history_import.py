@@ -20,7 +20,7 @@ import asyncio
 import json
 import re
 import sys
-from collections import defaultdict, deque
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 DOING_RE = re.compile(r"^doing soap for (?P<who>.+?) in https://discord(?:app)?\.com/channels/\d+/(?P<chan>\d+) \((?P<name>.*?)\)")
