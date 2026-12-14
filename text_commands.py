@@ -6,6 +6,7 @@ from discord.ext.bridge import BridgeOption
 from functools import wraps
 from random import randint
 import records
+import constants
 from channel_state import helpee_id
 from constants import (
     SOAP_CHANNEL_SUFFIX,
@@ -76,9 +77,68 @@ def ping_before_mes():  # i didn't feel like writing the same line multiple time
     return decorator
 
 
+def _nnider_role(guild: discord.Guild) -> discord.Role | None:
+    """The NNIDer role: NNIDER_ROLE_ID from constants.py if set, otherwise the role named NNIDer."""
+    role_id = getattr(constants, "NNIDER_ROLE_ID", None)
+    if role_id:
+        role = guild.get_role(role_id)
+        if role:
+            return role
+    return discord.utils.get(guild.roles, name="NNIDer")
+
+
+class NNIDAgreeView(discord.ui.View):
+    """Agree button under the .nnidwarning embed. Lets the NNIDers know the helpee is ready."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="I Agree",
+        style=discord.ButtonStyle.success,
+        emoji="✅",
+        custom_id="nnid_warning_agree",
+    )
+    async def agree_button(self, button: discord.ui.Button, interaction: discord.Interaction):
+        channel = interaction.channel
+        uid = helpee_id(channel) if isinstance(channel, discord.TextChannel) else None
+        if uid and interaction.user.id != uid:
+            await interaction.response.send_message(
+                "Only the person this channel is for can agree to this.", ephemeral=True
+            )
+            return
+
+        button.disabled = True
+        button.label = "Agreed"
+        await interaction.response.edit_message(view=self)
+
+        role = _nnider_role(interaction.guild)
+        embed = discord.Embed(
+            title="✅ NNID Transfer Terms Accepted",
+            description=(
+                f"{interaction.user.mention} has agreed to the terms and is ready for their NNID transfer.\n\n"
+                "An NNIDer will be with you shortly."
+            ),
+            color=discord.Color.green(),
+            timestamp=discord.utils.utcnow(),
+        )
+        embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
+        embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        embed.set_footer(text="Agreed to the NNID Transfer Warning")
+        await channel.send(
+            content=role.mention if role else None,
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions(roles=True, users=False),
+        )
+
+
 class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
     def __init__(self, bot: discord.Bot):
         self.bot = bot
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        self.bot.add_view(NNIDAgreeView())  # keeps old Agree buttons working after a restart
 
     async def _record_manual(self, ctx, kind: str, outcome: str = "transfer"):
         """Record a transfer a Soaper finished with a completion command, in a helpee's channel, and count it on the
@@ -633,11 +693,11 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 "Performing NNID transfers via the process used by us in this server is experimental.\n\n"
                 "While there have no been no proven cases of any NNIDs being lost during this process, using our services for transferring NNIDs should nevertheless be considered a **last resort** and you should perform a system transfer if able.\n\n"
                 "__By continuing, you acknowledge that there may be a chance that you will lose access to your NNID and/or other eShop services.__\n\n"
-                "Please tell us if you would like to continue."
+                "Press **I Agree** below if you would like to continue."
             ),
             color=discord.Color.yellow(),
         )
-        await ctx.respond(embed=embed)
+        await ctx.respond(embed=embed, view=NNIDAgreeView())
     
     @command_with_perms(
         min_role="Soaper",

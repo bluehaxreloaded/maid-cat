@@ -49,6 +49,7 @@ SECINFO_RETAIL_N = None
 SOAPER_ROLE_ID = # role ID for Soapers who assist with SOAP requests
 RESTRICTED_ROLE_ID = # role ID for users who are restricted from requesting a SOAP/NNID transfer
 HELPEE_ROLE_ID = # role ID granted when user opens SOAP/NNID channel, revoked when closed
+NNIDER_ROLE_ID = None # role pinged when a helpee agrees to the NNID transfer warning; leave unset to use the role named "NNIDer"
 
 # SOAP completion auto-close behavior
 SOAP_COMPLETION_AUTO_CLOSE_MINUTES = 20  # minutes after completion prompt before channel auto-closes
