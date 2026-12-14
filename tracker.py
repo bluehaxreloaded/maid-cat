@@ -10,6 +10,16 @@ from constants import SOAP_TRACKER_ID, NNID_TRACKER_ID
 TRACKER_COUNTS_FILE = Path(__file__).parent / "tracker_counts.json"
 
 
+def soap_tracker_name(count: int) -> str:
+    """The SOAP counter voice channel's name, like "🧼 5524 SOAPs"."""
+    return f"🧼 {count} SOAPs"
+
+
+def nnid_tracker_name(count: int) -> str:
+    """The NNID counter voice channel's name, like "🔄 70 NNIDs"."""
+    return f"🔄 {count} NNIDs"
+
+
 class TrackerCog(commands.Cog):
     """Cog to track and update SOAP and NNID channel counts in voice channel names"""
 
@@ -71,7 +81,7 @@ class TrackerCog(commands.Cog):
             try:
                 soap_tracker = guild.get_channel(SOAP_TRACKER_ID)
                 if soap_tracker and isinstance(soap_tracker, discord.VoiceChannel):
-                    new_name = f"🧼 SOAPs Served: {soap_count}"
+                    new_name = soap_tracker_name(soap_count)
                     if soap_tracker.name != new_name:
                         await soap_tracker.edit(name=new_name)
                 elif not soap_tracker:
@@ -91,7 +101,7 @@ class TrackerCog(commands.Cog):
             try:
                 nnid_tracker = guild.get_channel(NNID_TRACKER_ID)
                 if nnid_tracker and isinstance(nnid_tracker, discord.VoiceChannel):
-                    new_name = f"🔄 NNIDs Served: {nnid_count}"
+                    new_name = nnid_tracker_name(nnid_count)
                     if nnid_tracker.name != new_name:
                         await nnid_tracker.edit(name=new_name)
                 elif not nnid_tracker:
