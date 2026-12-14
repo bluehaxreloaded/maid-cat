@@ -316,7 +316,7 @@ class SerialCog(commands.Cog):
         min_role="Staff",
         name="restrictserial",
         aliases=["blacklistserial"],
-        help="Stop a serial from being SOAPed: its soap-queue requests can't be started until it's lifted",
+        help="Stop a serial from being SOAPed: its requests go to manual review, and only Staff can start them",
     )
     async def restrictserial(
         self,
@@ -337,7 +337,10 @@ class SerialCog(commands.Cog):
             return
         embed = discord.Embed(
             title="⛔ Serial Restricted",
-            description=f"`{serial}` can't be SOAPed until Staff lifts it with `.unrestrictserial {serial}`.",
+            description=(
+                f"New requests for `{serial}` go to Manual SOAPs on their own, and only Staff can start them. "
+                f"Lift it with `.unrestrictserial {serial}`."
+            ),
             color=discord.Color.red(),
         )
         embed.add_field(name="Reason", value=reason or "No reason given", inline=False)

@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 from discord.ext import commands, tasks
 import constants
 import records
-from perms import _has_role_or_higher, command_with_perms
+from perms import _has_role_or_higher, can_use, command_with_perms
 from log import log_to_soaper_log
 from constants import (
     BOTS_ONLY_CHANNEL_ID,
@@ -399,11 +399,18 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
 class ConfirmStartView(discord.ui.View):
     """Are you sure? for Start SOAP on a request with concerns. Shown only to the Soaper who pressed it."""
 
-    def __init__(self, queue_view: "SoapQueueView", queue_message: discord.Message, channel: discord.TextChannel):
+    def __init__(
+        self,
+        queue_view: "SoapQueueView",
+        queue_message: discord.Message,
+        channel: discord.TextChannel,
+        override_restriction: bool = False,
+    ):
         super().__init__(timeout=300)
         self.queue_view = queue_view
         self.queue_message = queue_message
         self.channel = channel
+        self.override_restriction = override_restriction  # Staff starting a request with a restricted serial
 
     async def _finish(self, interaction: discord.Interaction, text: str):
         for item in self.children:
@@ -413,7 +420,9 @@ class ConfirmStartView(discord.ui.View):
     @discord.ui.button(label="Yes, start it", style=discord.ButtonStyle.success, emoji="🧼")
     async def yes_button(self, button: discord.ui.Button, interaction: discord.Interaction):
         await self._finish(interaction, "Starting...")
-        await self.queue_view.start_soap(interaction, self.queue_message, self.channel)
+        await self.queue_view.start_soap(
+            interaction, self.queue_message, self.channel, override_restriction=self.override_restriction
+        )
 
     @discord.ui.button(label="No", style=discord.ButtonStyle.secondary)
     async def no_button(self, button: discord.ui.Button, interaction: discord.Interaction):
@@ -465,9 +474,14 @@ class SoapQueueView(discord.ui.View):
         await message.edit(embed=embed, view=self)
 
     async def start_soap(
-        self, interaction: discord.Interaction, queue_message: discord.Message, channel: discord.TextChannel
+        self,
+        interaction: discord.Interaction,
+        queue_message: discord.Message,
+        channel: discord.TextChannel,
+        override_restriction: bool = False,
     ):
-        """Send the request to soap-cat and mark it approved. The interaction must already be responded to."""
+        """Send the request to soap-cat and mark it approved. The interaction must already be responded to.
+        override_restriction: Staff confirmed starting it even though the serial is restricted."""
         try:
             queue_message = await queue_message.channel.fetch_message(queue_message.id)
         except discord.HTTPException:
@@ -477,7 +491,8 @@ class SoapQueueView(discord.ui.View):
         if embed and embed.footer and embed.footer.text:
             await interaction.followup.send(f"Already handled: {embed.footer.text}.", ephemeral=True)
             return
-        if restricted := await _restricted_serial_text(embed):
+        restricted = await _restricted_serial_text(embed)
+        if restricted and not (override_restriction and can_use(interaction.user, "Staff")):
             await interaction.followup.send(restricted, ephemeral=True)
             return
         error = await send_soap_request(channel, interaction.user)
@@ -507,7 +522,19 @@ class SoapQueueView(discord.ui.View):
 
         request = interaction.message.embeds[0] if interaction.message.embeds else None
         if restricted := await _restricted_serial_text(request):
-            await interaction.response.send_message(restricted, ephemeral=True)
+            if not can_use(interaction.user, "Staff"):
+                await interaction.response.send_message(restricted, ephemeral=True)
+                return
+            confirm = discord.Embed(
+                title="⛔ Start it anyway?",
+                description=f"{restricted}\n\nYou're Staff, so you can start it anyway.",
+                color=discord.Color.red(),
+            )
+            await interaction.response.send_message(
+                embed=confirm,
+                view=ConfirmStartView(self, interaction.message, channel, override_restriction=True),
+                ephemeral=True,
+            )
             return
         concerns = approval_concerns(request)
         helpee = helpee_id(channel)
@@ -853,6 +880,50 @@ async def _auto_approve_blocker(
     return None
 
 
+AUTO_HOLD_SECONDS = 40  # extra wait before a restricted serial is held, so it looks like a normal Soaper hold
+
+
+async def auto_hold_later(channel: discord.TextChannel, queue_message: discord.Message):
+    """A request with a restricted serial goes to Manual SOAPs on its own, after a short wait. The helpee sees the
+    same "Moving to Manual" message as any held request, so nothing about the restriction shows."""
+    await asyncio.sleep(AUTO_HOLD_SECONDS)
+    channel = channel.guild.get_channel(channel.id)
+    if channel is None or channel.category_id != SOAP_CHANNEL_CATEGORY_ID:
+        return
+    try:
+        queue_message = await queue_message.channel.fetch_message(queue_message.id)
+    except discord.HTTPException:
+        return
+    embed = queue_message.embeds[0] if queue_message.embeds else None
+    if embed is None or (embed.footer and embed.footer.text):
+        return  # a Soaper or Staff already acted on it
+    if not await _restricted_serial_text(embed):
+        return  # lifted while it waited
+    manual = channel.guild.get_channel(MANUAL_SOAP_CATEGORY_ID)
+    if manual is None:
+        return
+    from soap import _edit_channel_with_retry
+
+    await _edit_channel_with_retry(channel, category=manual)
+    manual_embed = discord.Embed(
+        title="⚠️ Moving to Manual",
+        description="A Soaper will do your SOAP manually.",
+        color=discord.Color.orange(),
+    )
+    manual_embed.set_footer(text="Please wait here and be ready to answer any questions.")
+    await delete_awaiting_message(channel)
+    await channel.send(embed=manual_embed)
+    view = SoapQueueView()
+    for item in view.children:
+        item.disabled = True
+    embed = embed.copy()
+    embed.color = discord.Color.yellow()
+    me = channel.guild.me
+    embed.set_footer(text="Held for review automatically, the serial is restricted", icon_url=me.display_avatar.url)
+    embed.timestamp = datetime.now(timezone.utc)
+    await queue_message.edit(embed=embed, view=view)
+
+
 async def auto_approve_later(
     channel: discord.TextChannel, member: discord.abc.User, queue_message: discord.Message | None
 ):
@@ -863,6 +934,9 @@ async def auto_approve_later(
         return
     await asyncio.sleep(AUTO_APPROVE_SECONDS)
     try:
+        if await _restricted_serial_text(queue_message.embeds[0] if queue_message.embeds else None):
+            await auto_hold_later(channel, queue_message)
+            return
         blocker = await _auto_approve_blocker(channel, member, queue_message)
         if blocker:
             if blocker not in ("channel is gone or not waiting anymore", "a Soaper already acted on it"):
