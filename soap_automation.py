@@ -56,6 +56,7 @@ from helpee import (
 WELCOME_TITLE = "🧼 Welcome to your SOAP Channel!"
 STEP1_TITLE = "1️⃣ Please provide your serial number"
 STEP2_TITLE = "2️⃣ Upload your essential.exefs file"
+REGION_QUESTION_TITLE = "🌍 Which region did you change your console to?"
 ESSENTIAL_RECEIVED_TITLE = "✅ essential.exefs received"
 
 # essential.exefs files that passed every check except the serial, held here until the helpee corrects it.
@@ -386,6 +387,8 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
         concerns.append(f"Region code `{info.region_code}` isn't one we know")
     if "didn't match their essential.exefs" in fields.get("Case Notes", ""):
         concerns.append("Their serial didn't match their essential.exefs")
+    if "the same region as their serial" in fields.get("Case Notes", ""):
+        concerns.append("They said they changed to the region their serial is already from")
     if HELPEE_LEFT_FIELD in fields:
         concerns.append("They left the server")
     return concerns
@@ -770,6 +773,7 @@ CLEAN_CHANNEL_TITLES = {
     WELCOME_TITLE,
     STEP1_TITLE,
     SERIAL_RECEIVED_TITLE,
+    REGION_QUESTION_TITLE,
     STEP2_TITLE,
     ESSENTIAL_RECEIVED_TITLE,
     AFTER_HOURS_TITLE,
@@ -1182,24 +1186,88 @@ class SerialNumberModal(discord.ui.Modal):
             start_auto_approve(interaction.channel, interaction.user, queue_message)
             return
 
+        if serial_region_group(info) and not self.correction:
+            await interaction.followup.send(embed=region_question_embed(), view=RegionChangedView())
+            return
         # Step 2: Ask for essential.exefs
-        exefs_embed = discord.Embed(
-            title=STEP2_TITLE,
-            description=(
-                "**To get your essential.exefs file:**\n"
-                "1. Ensure your SD card is in your console\n"
-                "2. Hold **START** while powering on → this will boot you into GodMode9\n"
-                "3. Navigate to `[S:] SYSNAND VIRTUAL`\n"
-                "4. Select `essential.exefs`\n"
-                "5. Select `Copy to 0:/gm9/out` (select Overwrite if prompted)\n"
-                "6. Power off your console\n"
-                "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
-                "8. Navigate to `/gm9/out/` on your SD, where `essential.exefs` should be located\n\n"
-                "Were you able to get your essential.exefs file?"
-            ),
-            color=discord.Color.blue(),
-        )
-        await interaction.followup.send(embed=exefs_embed, view=EssentialUploadView())
+        await interaction.followup.send(embed=step2_embed(), view=EssentialUploadView())
+
+
+def step2_embed() -> discord.Embed:
+    return discord.Embed(
+        title=STEP2_TITLE,
+        description=(
+            "**To get your essential.exefs file:**\n"
+            "1. Ensure your SD card is in your console\n"
+            "2. Hold **START** while powering on → this will boot you into GodMode9\n"
+            "3. Navigate to `[S:] SYSNAND VIRTUAL`\n"
+            "4. Select `essential.exefs`\n"
+            "5. Select `Copy to 0:/gm9/out` (select Overwrite if prompted)\n"
+            "6. Power off your console\n"
+            "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
+            "8. Navigate to `/gm9/out/` on your SD, where `essential.exefs` should be located\n\n"
+            "Were you able to get your essential.exefs file?"
+        ),
+        color=discord.Color.blue(),
+    )
+
+
+# The regions a console is usually changed to, and the serial region letters that already are that region
+CHANGED_REGIONS = {"Europe": "EAU", "Japan": "J", "USA": "W"}
+
+
+def serial_region_group(info) -> str | None:
+    """Europe, Japan or USA for a serial from one of those regions, else None (the question isn't asked)."""
+    if info is None or not info.known_region_code:
+        return None
+    letter = info.region_code[0]
+    return next((name for name, letters in CHANGED_REGIONS.items() if letter in letters), None)
+
+
+def region_question_embed() -> discord.Embed:
+    return discord.Embed(
+        title=REGION_QUESTION_TITLE,
+        description="Pick the region your console is set to now, after the region change.",
+        color=discord.Color.blue(),
+    )
+
+
+class RegionChangedView(discord.ui.View):
+    """Asked after the serial. A console "changed" to the region its serial is already from needs a Soaper's look,
+    so that answer adds a case note (which also stops auto-approve). Either way the helpee goes on to step 2."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+        for name in CHANGED_REGIONS:
+            button = discord.ui.Button(
+                label=name, style=discord.ButtonStyle.primary, custom_id=f"region_changed_{name.lower()}"
+            )
+            button.callback = self._make_callback(name)
+            self.add_item(button)
+
+    def _make_callback(self, region: str):
+        async def callback(interaction: discord.Interaction):
+            helpee = helpee_id(interaction.channel)
+            if helpee is not None and interaction.user.id != helpee:
+                await interaction.response.send_message(
+                    "Only the person this channel was opened for can answer this.", ephemeral=True
+                )
+                return
+            view = RegionChangedView()
+            for item in view.children:
+                item.disabled = True
+                if item.custom_id == f"region_changed_{region.lower()}":
+                    item.style = discord.ButtonStyle.success
+            await interaction.response.edit_message(view=view)
+            info = read_serial(await entered_serial(interaction.channel) or "")
+            if serial_region_group(info) == region:
+                add_case_note(
+                    interaction.channel,
+                    f"Said they changed their console to {region}, the same region as their serial",
+                )
+            await interaction.followup.send(embed=step2_embed(), view=EssentialUploadView())
+
+        return callback
 
 
 class SerialNumberCheckView(discord.ui.View):
@@ -1897,6 +1965,7 @@ class SOAPAutomationCog(commands.Cog):
         self.bot.add_view(EssentialUploadView())
         self.bot.add_view(EssentialFollowUpView())
         self.bot.add_view(SerialMismatchView())
+        self.bot.add_view(RegionChangedView())
         self.bot.add_view(SoapQueueView())
         if not self.essential_sweeper.is_running():
             self.essential_sweeper.start()

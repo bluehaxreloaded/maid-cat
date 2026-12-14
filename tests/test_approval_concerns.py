@@ -50,3 +50,21 @@ def test_warnings_are_concerns():
 def test_helpee_left_is_a_concern():
     concerns = approval_concerns(_request(**{"Helpee Left": "⚠️ They left the server <t:0:R>"}))
     assert concerns == ["They left the server"]
+
+
+def test_same_region_change_is_a_concern():
+    notes = "- Said they changed their console to USA, the same region as their serial"
+    assert approval_concerns(_request(**{"Case Notes": notes})) == [
+        "They said they changed to the region their serial is already from"
+    ]
+
+
+def test_serial_region_group():
+    from serial import read_serial
+    from soap_automation import serial_region_group
+
+    assert serial_region_group(read_serial("CW12345678")) == "USA"
+    assert serial_region_group(read_serial("YJM12345678")) == "Japan"
+    assert serial_region_group(read_serial("SEF12345678")) == "Europe"
+    assert serial_region_group(read_serial("SAF12345678")) == "Europe"
+    assert serial_region_group(read_serial("SKF12345678")) is None
