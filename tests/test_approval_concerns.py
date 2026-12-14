@@ -98,3 +98,45 @@ def test_possible_alt():
     text = possible_alt_text({"user_id": 5, "attempted_at": at, "what": "created", "gap": timedelta(minutes=3)})
     assert text.startswith("⚠️ Their Discord account was made 3 minutes after <@5> was blocked")
     assert approval_concerns(_request(**{"Possible Alt": text})) == ["They could be an alt of a restricted user"]
+
+
+def _queue_embed(console):
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from soap_automation import soap_queue_embed
+
+    old = datetime.now(timezone.utc) - timedelta(days=400)
+    member = SimpleNamespace(mention="<@1>", name="helpee", created_at=old, joined_at=old)
+    return soap_queue_embed(member, None, "YJM12345678", [], True, console=console)
+
+
+def test_new_console_is_just_its_id():
+    embed = _queue_embed({"id": "ab12cd34ef56", "others": [], "other_serials": []})
+    field = next(f for f in embed.fields if f.name == "Console")
+    assert field.value == "`ab12cd34ef56`" and field.inline
+    assert embed.color == discord.Color.blue()
+    assert approval_concerns(embed) == []
+
+
+def test_console_seen_before_is_flagged():
+    from datetime import datetime
+
+    seen = datetime(2026, 12, 1)
+    embed = _queue_embed({
+        "id": "ab12cd34ef56",
+        "others": [
+            {"user_id": 7, "serial": "CW412345678", "last_seen": seen, "restricted": True},
+            {"user_id": 8, "serial": "CW412345678", "last_seen": seen, "restricted": False},
+        ],
+        "other_serials": [{"serial": "CW412345678", "restricted": True}, {"serial": "EA11111111", "restricted": False}],
+    })
+    field = next(f for f in embed.fields if f.name == "Console")
+    assert not field.inline
+    assert field.value.splitlines()[1] == "⛔ Also uploaded by <@7>, who is restricted (<t:1796083200:f>)"
+    assert embed.color == discord.Color.orange()
+    assert approval_concerns(embed) == [
+        "Their console was uploaded by a restricted user",
+        "Their console was seen with a restricted serial",
+        "Their console was uploaded by someone else",
+        "Their console was seen with a different serial",
+    ]

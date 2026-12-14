@@ -668,6 +668,45 @@ async def record_console(
     )
 
 
+
+@quiet
+async def console_history(fingerprint: str, user_id: int, serial: str | None) -> dict | None:
+    """Who else this console was uploaded by, and which other serials it was seen with, for soap-queue.
+    others: [{user_id, serial, last_seen, restricted}] newest first, one per person.
+    other_serials: [{serial, restricted}] for every serial on this console other than this one."""
+    rows = await db.fetchall(
+        """SELECT cs.user_id, cs.serial, cs.serial_base, cs.last_seen, u.restriction
+           FROM console_sightings cs LEFT JOIN users u ON u.user_id = cs.user_id
+           WHERE cs.fingerprint = %s ORDER BY cs.last_seen DESC""",
+        (fingerprint,),
+    )
+    base = serial_base(serial) or ""
+    others, serials = {}, {}
+    for r in rows:
+        if r["user_id"] != user_id and r["user_id"] not in others:
+            others[r["user_id"]] = {
+                "user_id": r["user_id"],
+                "serial": r["serial"],
+                "last_seen": r["last_seen"],
+                "restricted": (r["restriction"] or "none") != "none",
+            }
+        if r["serial_base"] and r["serial_base"] != base:
+            serials.setdefault(r["serial_base"], r["serial"])
+    restricted = set()
+    if serials:
+        marks = ", ".join(["%s"] * len(serials))
+        restricted = {
+            r["serial_base"]
+            for r in await db.fetchall(
+                f"SELECT serial_base FROM serial_restrictions WHERE ended_at IS NULL AND serial_base IN ({marks})",
+                tuple(serials),
+            )
+        }
+    return {
+        "others": list(others.values()),
+        "other_serials": [{"serial": serials[b], "restricted": b in restricted} for b in serials],
+    }
+
 # ---------- refusing restricted users ----------
 
 BLOCKED_FOOTER = "Think this is a mistake? Ask in #soap-help."

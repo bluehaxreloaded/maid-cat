@@ -28,6 +28,7 @@ from exefs import (
     MAX_ESSENTIAL_SIZE,
     InvalidEssential,
     console_fingerprint,
+    console_id,
     read_essential,
     rebuild_essential,
     secinfo_signed,
@@ -426,6 +427,15 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
         concerns.append("They said they changed to the region their serial is already from")
     if POSSIBLE_ALT_FIELD in fields:
         concerns.append("They could be an alt of a restricted user")
+    console = fields.get(CONSOLE_FIELD, "")
+    for start, concern in (
+        (CONSOLE_RESTRICTED_USER, "Their console was uploaded by a restricted user"),
+        (CONSOLE_RESTRICTED_SERIAL, "Their console was seen with a restricted serial"),
+        (CONSOLE_OTHER_USER, "Their console was uploaded by someone else"),
+        (CONSOLE_OTHER_SERIAL, "Their console was seen with a different serial"),
+    ):
+        if any(line.startswith(start) for line in console.splitlines()):
+            concerns.append(concern)
     if HELPEE_LEFT_FIELD in fields:
         concerns.append("They left the server")
     return concerns
@@ -726,6 +736,28 @@ def soap_count_flag(history: dict | None) -> str | None:
 
 
 POSSIBLE_ALT_FIELD = "Possible Alt"
+CONSOLE_FIELD = "Console"
+# How each console_lines line starts, so approval_concerns can tell them apart
+CONSOLE_RESTRICTED_USER = "⛔ Also uploaded by"
+CONSOLE_RESTRICTED_SERIAL = "⛔ Also seen with the restricted serial"
+CONSOLE_OTHER_USER = "⚠️ Also uploaded by"
+CONSOLE_OTHER_SERIAL = "⚠️ Also seen with the serial"
+
+
+def console_lines(console: dict) -> list[str]:
+    """The warnings about this request's console: someone else uploaded it, or it had another serial."""
+    lines = []
+    for other in console.get("others", [])[:5]:
+        at = int(other["last_seen"].replace(tzinfo=timezone.utc).timestamp())
+        if other["restricted"]:
+            lines.append(f"{CONSOLE_RESTRICTED_USER} <@{other['user_id']}>, who is restricted (<t:{at}:f>)")
+        else:
+            serial = f" with `{other['serial']}`" if other["serial"] else ""
+            lines.append(f"{CONSOLE_OTHER_USER} <@{other['user_id']}>{serial} (<t:{at}:f>)")
+    for other in console.get("other_serials", [])[:5]:
+        start = CONSOLE_RESTRICTED_SERIAL if other["restricted"] else CONSOLE_OTHER_SERIAL
+        lines.append(f"{start} `{other['serial']}`")
+    return lines
 
 
 def _gap_text(gap: timedelta) -> str:
@@ -757,10 +789,12 @@ def soap_queue_embed(
     history: dict | None = None,
     serial_restriction: dict | None = None,
     possible_alt: dict | None = None,
+    console: dict | None = None,
 ) -> discord.Embed:
     """The soap-queue request for a helpee who finished steps 1 and 2.
     history is records.helpee_history, shown when the database is set up. serial_restriction is
-    records.active_serial_restriction: it turns the request red, and Start SOAP refuses it."""
+    records.active_serial_restriction: it turns the request red, and Start SOAP refuses it. console is
+    console_for_request: the console's ID, and records.console_history when the database is set up."""
     info = read_serial(serial) if serial else None
     requested_at = datetime.now(timezone.utc)
     embed = discord.Embed(
@@ -842,6 +876,13 @@ def soap_queue_embed(
         warn = True
         embed.add_field(name=POSSIBLE_ALT_FIELD, value=possible_alt_text(possible_alt), inline=False)
 
+    if console:
+        lines = console_lines(console)
+        warn |= bool(lines)
+        embed.add_field(
+            name=CONSOLE_FIELD, value="\n".join([f"`{console['id']}`", *lines])[:1024], inline=not lines
+        )
+
     if warn:
         embed.color = discord.Color.orange()
     if serial_restriction:
@@ -859,6 +900,20 @@ def soap_queue_embed(
         notes_text = notes_text[:1021] + "..."
     embed.add_field(name="Case Notes", value=notes_text, inline=False)
     return embed
+
+
+async def console_for_request(channel_id: int, user_id: int) -> dict | None:
+    """The console of the channel's stored essential.exefs for soap-queue: {id, others, other_serials}."""
+    data = load_essential(channel_id, user_id)
+    if not data:
+        return None
+    try:
+        files = read_essential(data)
+    except InvalidEssential:
+        return None
+    fingerprint = console_fingerprint(files["otp"])
+    history = await records.console_history(fingerprint, user_id, serial_from_secinfo(files["secinfo"]))
+    return {"id": console_id(fingerprint), **(history or {})}
 
 
 async def post_to_soap_queue(
@@ -879,6 +934,7 @@ async def post_to_soap_queue(
         await records.helpee_history(member.id, serial),
         await records.active_serial_restriction(serial),
         await records.possible_alt_of(member),
+        await console_for_request(channel.id, member.id),
     )
     view = SoapQueueView()
     try:
