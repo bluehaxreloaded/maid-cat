@@ -90,6 +90,7 @@ class StatusBoardCog(commands.Cog):
         self.bot = bot
         self.messages: list[discord.Message] = []  # the chart messages, then the status message
         self.charts_at = 0.0
+        self.forbidden = False
         self._lock = asyncio.Lock()
 
     def cog_unload(self):
@@ -134,8 +135,17 @@ class StatusBoardCog(commands.Cog):
                     self.charts_at = time.time()
                     await self._update_charts(channel.guild)
                 await self.messages[-1].edit(embed=await self._status(channel.guild))
+                self.forbidden = False
             except discord.NotFound:
                 self.messages = []  # someone deleted one, so post them again next time
+            except discord.Forbidden as e:
+                # Keep trying every minute, but only say so once until it works
+                if not self.forbidden:
+                    print(f"Maidy can't post in #bluehax-status: {e}. Give it Send Messages, Embed Links, "
+                          "Attach Files and Read Message History there.")
+                self.forbidden = True
+                self.messages = []
+                return
             except Exception:
                 print("Could not update #bluehax-status:")
                 traceback.print_exc()
