@@ -34,6 +34,8 @@ STAFF_TURN_TITLES = (
     "🛑 Something went wrong...",
     "Your SOAP is awaiting approval",  # starts with the awaiting emoji, so titles are matched by how they end
     "✅ Your SOAP is approved",
+    "✅ Ready for NNID Transfer",  # the helpee agreed to .nnidwarning and is waiting on an NNIDer
+    "⏳ Donors on Cooldown",  # .nodonors: the helpee is waiting for a donor
 )
 AFTER_HOURS_TITLE = "🌕 After Hours Notice"  # skipped, so the message before it decides whose turn it is
 KEEPOPEN_TITLE = "🔓 Inactivity Timer Disabled"  # used to find .keepopen in the channel
