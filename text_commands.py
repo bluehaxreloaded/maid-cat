@@ -3,8 +3,6 @@ import discord
 from perms import command_with_perms, soap_channels_only, nnid_channels_only
 from discord.ext import commands
 from discord.ext.bridge import BridgeOption
-from functools import wraps
-from random import randint
 import records
 import constants
 from channel_state import helpee_id
@@ -14,8 +12,6 @@ from constants import (
     NNID_CHANNEL_SUFFIX,
     SOAP_USABLE_IDS,
     NNID_CHANNEL_CATEGORY_ID,
-    BLOBSOAP_EMOTE_ID,
-    SOAP_LOADING_ID,
 )
 
 async def _helpee_member(ctx) -> discord.Member | None:
@@ -42,40 +38,6 @@ async def _find_helpee(ctx) -> discord.Member | None:
     if member_name == ctx.channel.name:  # SOAP suffix didn't match, try NNID
         member_name = ctx.channel.name.removesuffix(NNID_CHANNEL_SUFFIX)
     return ctx.guild.get_member_named(member_name)
-
-
-def ping_before_mes():  # i didn't feel like writing the same line multiple times so i did the harder option of writing an entire decorator to write one single line
-    def decorator(func):
-        @wraps(func)
-        async def send_ping(self, ctx, *args, **kwargs):
-            member_obj = await _helpee_member(ctx)
-            if member_obj:
-                await ctx.respond(
-                    f"{member_obj.mention}\n\n{'\n\n'.join(await func(self, ctx, *args, **kwargs))}"
-                )
-                return
-
-            # Get the user from the channel name if that failed.
-            # Try SOAP suffix first, then NNID suffix
-            member_name = ctx.channel.name.removesuffix(SOAP_CHANNEL_SUFFIX)
-            if member_name == ctx.channel.name:  # SOAP suffix didn't match, try NNID
-                member_name = ctx.channel.name.removesuffix(NNID_CHANNEL_SUFFIX)
-            
-            member_obj = ctx.guild.get_member_named(member_name)
-            if member_obj:
-                await ctx.respond(
-                    f"{member_obj.mention}\n\n{'\n\n'.join(await func(self, ctx, *args, **kwargs))}"
-                )
-            elif ctx.channel.category and (ctx.channel.category.id in SOAP_USABLE_IDS or ctx.channel.category.id == NNID_CHANNEL_CATEGORY_ID):
-                await ctx.respond(
-                    f"`HELPEE MENTION HERE` (This is not a working channel)\n\n{'\n\n'.join(await func(self, ctx, *args, **kwargs))}"
-                )
-            else:
-                await ctx.respond(f"User `{member_name}` left.")
-
-        return send_ping
-
-    return decorator
 
 
 def _nnider_role(guild: discord.Guild) -> discord.Role | None:
