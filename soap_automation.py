@@ -33,6 +33,7 @@ from exefs import (
 )
 from essential_store import delete_essential, load_essential, save_essential, sweep_essentials
 from serial import (
+    MODELS,
     SERIAL_RECEIVED_TITLE,
     describe_serial,
     entered_serial,
@@ -1135,6 +1136,20 @@ class SerialNumberModal(discord.ui.Modal):
             )
             await interaction.response.send_message(
                 "Invalid format. Serial numbers have 2-3 letters followed by 8 or 9 digits (e.g. YJM123456784 or QW12345678). Please try again.",
+                ephemeral=True,
+            )
+            return
+        # Every 3DS serial starts with its model letter, and the check digit doesn't cover letters,
+        # so a misread first letter (e.g. G or W for C) is only caught here
+        if info.model is None:
+            add_case_note(
+                interaction.channel,
+                f"Entered a serial number with an unknown model letter: `{info.serial}`",
+            )
+            await interaction.response.send_message(
+                f"That serial number doesn't look right: it can't start with **{info.serial[0]}**. "
+                f"Serial numbers start with {', '.join(list(MODELS)[:-1])} or {list(MODELS)[-1]}, depending on the console. "
+                "Please check the first letter against the sticker on your console and try again.",
                 ephemeral=True,
             )
             return
