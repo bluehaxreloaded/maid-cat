@@ -186,3 +186,11 @@ CREATE TABLE IF NOT EXISTS support_links (
     added_at DATETIME NOT NULL COMMENT 'UTC',
     UNIQUE KEY uniq_url (url)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+;
+
+-- SOAPs approved during 3DS eShop maintenance, sent to soap-cat once it's over
+CREATE TABLE IF NOT EXISTS held_soaps (
+    channel_id BIGINT UNSIGNED PRIMARY KEY,
+    soaper_id BIGINT UNSIGNED NOT NULL COMMENT 'who approved it, or Maidy for auto-approve',
+    held_at DATETIME NOT NULL COMMENT 'UTC'
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
