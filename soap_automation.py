@@ -33,7 +33,6 @@ from exefs import (
 )
 from essential_store import delete_essential, load_essential, save_essential, sweep_essentials
 from serial import (
-    MODELS,
     SERIAL_RECEIVED_TITLE,
     describe_serial,
     entered_serial,
@@ -1139,17 +1138,16 @@ class SerialNumberModal(discord.ui.Modal):
                 ephemeral=True,
             )
             return
-        # Every 3DS serial starts with its model letter, and the check digit doesn't cover letters,
-        # so a misread first letter (e.g. G or W for C) is only caught here
-        if info.model is None:
+        # The first letter is the model and the second the region, and the check digit doesn't cover letters,
+        # so a misread letter (e.g. G or W for C, or AX) is only caught here
+        if info.model is None or info.region is None:
             add_case_note(
                 interaction.channel,
-                f"Entered a serial number with an unknown model letter: `{info.serial}`",
+                f"Entered a serial number with an unknown model or region letter: `{info.serial}`",
             )
             await interaction.response.send_message(
-                f"That serial number doesn't look right: it can't start with **{info.serial[0]}**. "
-                f"Serial numbers start with {', '.join(list(MODELS)[:-1])} or {list(MODELS)[-1]}, depending on the console. "
-                "Please check the first letter against the sticker on your console and try again.",
+                f"That serial number doesn't look right: **{info.serial[:2]}** isn't how a 3DS serial number starts. "
+                "Please check the letters against the sticker on your console and try again.",
                 ephemeral=True,
             )
             return
