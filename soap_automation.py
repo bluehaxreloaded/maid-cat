@@ -1016,6 +1016,7 @@ class SerialNumberCheckView(discord.ui.View):
     async def serial_help_button(
         self, button: discord.ui.Button, interaction: discord.Interaction
     ):
+        add_case_note(interaction.channel, "Needed help finding their serial number (step 1)")
         # Disable the original buttons
         for item in self.children:
             item.disabled = True
@@ -1084,6 +1085,7 @@ class SerialNumberFollowUpView(discord.ui.View):
     async def serial_followup_assistance_button(
         self, button: discord.ui.Button, interaction: discord.Interaction
     ):
+        add_case_note(interaction.channel, "Still couldn't find their serial number after the instructions (step 1)")
         for item in self.children:
             item.disabled = True
         try:
@@ -1276,6 +1278,7 @@ class EssentialUploadView(discord.ui.View):
     async def essential_help_button(
         self, button: discord.ui.Button, interaction: discord.Interaction
     ):
+        add_case_note(interaction.channel, "Needed help getting their essential.exefs (step 2)")
         # Disable the original buttons
         for item in self.children:
             item.disabled = True
@@ -1345,6 +1348,7 @@ class EssentialFollowUpView(discord.ui.View):
     async def essential_followup_assistance_button(
         self, button: discord.ui.Button, interaction: discord.Interaction
     ):
+        add_case_note(interaction.channel, "Still couldn't get their essential.exefs after the instructions (step 2)")
         for item in self.children:
             item.disabled = True
         try:
