@@ -63,6 +63,8 @@ MIGRATIONS: list[str] = [
        ('💬 Reddit', 'r/3dspiracy wiki', 'https://www.reddit.com/r/3dspiracy/wiki/index/', UTC_TIMESTAMP()),
        ('🎮 Discord servers', 'Nintendo Homebrew (3DS Hacks Guide)', 'https://discord.com/invite/MWxPgEp', UTC_TIMESTAMP()),
        ('🎮 Discord servers', 'Pretendo Network', 'https://discord.gg/EwRMBN7eJy', UTC_TIMESTAMP())""",
+    # 8: support link headings in title case
+    "UPDATE support_links SET section = '🎮 Discord Servers' WHERE section = '🎮 Discord servers'",
 ]
 
 

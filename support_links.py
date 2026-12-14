@@ -20,10 +20,8 @@ CHANNEL_ID = getattr(constants, "SUPPORT_INFO_CHANNEL_ID", None)
 TITLE = "🧭 General 3DS Help & Resources"
 DESCRIPTION = (
     "Bluehax currently assists with SOAP and NNID transfers for Nintendo 3DS consoles. For homebrew, custom firmware, "
-    "games, or general troubleshooting, the guides and communities below can help. If you need a SOAP or NNID "
-    "transfer, you can request one right here on Bluehax."
+    "games, or general troubleshooting, the guides and communities below can help."
 )
-FOOTER = "Bluehax • We do what the others won't"
 DEFAULT_SECTION = "🔗 More links"
 FIELD_LIMIT = 1024
 URL = re.compile(r"^https?://\S+$")
@@ -55,7 +53,6 @@ def links_embed(links: list[dict], thumbnail: str | None = None, server: tuple[s
     if server:
         name, icon = server
         embed.set_author(name=name, icon_url=icon)
-    embed.set_footer(text=FOOTER, icon_url=thumbnail)
     return embed
 
 
@@ -67,6 +64,7 @@ def parse_label(label: str, section: str | None) -> tuple[str, str | None]:
 
 
 async def all_links() -> list[dict]:
+    await db.ensure_schema()  # on startup this can run before the tables and migrations are set up
     return await db.fetchall("SELECT id, section, label, url FROM support_links ORDER BY id")
 
 
