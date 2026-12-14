@@ -363,11 +363,16 @@ def draw_ranked(parts: list[tuple[str, int]], title: str, subtitle: str) -> byte
     return _png(fig)
 
 
+def hour_text(hour: int) -> str:
+    """An hour of the day as 12 AM, 3 PM and so on."""
+    return f"{hour % 12 or 12} {'AM' if hour < 12 else 'PM'}"
+
+
 def draw_hours(hours: list[int], subtitle: str) -> bytes:
     fig = _figure(CHARTS["hours"], subtitle)
     ax = _axes(fig)
     ax.bar(range(24), hours, color=SERIES[0], width=0.78)
-    ax.set_xticks(range(0, 24, 3), [f"{h:02d}:00" for h in range(0, 24, 3)])
+    ax.set_xticks(range(0, 24, 3), [hour_text(h) for h in range(0, 24, 3)])
     ax.set_xlim(-0.6, 23.6)
     ax.yaxis.get_major_locator().set_params(integer=True)
     return _png(fig)

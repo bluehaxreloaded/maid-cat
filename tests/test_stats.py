@@ -127,3 +127,9 @@ def test_times_are_shown_in_pacific_time():
     assert to_local(datetime(2026, 12, 14, 7, 30)) == datetime(2026, 12, 13, 23, 30)
     assert to_local(datetime(2026, 7, 1, 7, 30)) == datetime(2026, 7, 1, 0, 30)
     assert to_utc(datetime(2026, 12, 14, 0, 0)) == datetime(2026, 12, 14, 8, 0)
+
+
+def test_hour_text_uses_am_and_pm():
+    from stats import hour_text
+
+    assert [hour_text(h) for h in (0, 3, 11, 12, 15, 23)] == ["12 AM", "3 AM", "11 AM", "12 PM", "3 PM", "11 PM"]
