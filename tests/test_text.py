@@ -106,3 +106,13 @@ def test_error_steps_number_past_sub_steps():
     from soap_helper import _format_steps
 
     assert _format_steps(["a", "b", ["c", "d"], "e"]) == "1. a\n2. b\n  1. c\n  2. d\n3. e"
+
+
+def test_has_expired():
+    from datetime import timedelta
+    import records
+
+    assert not records.has_expired(None)
+    assert not records.has_expired({"expires_at": None})
+    assert records.has_expired({"expires_at": records.now() - timedelta(seconds=30)})
+    assert not records.has_expired({"expires_at": records.now() + timedelta(days=1)})

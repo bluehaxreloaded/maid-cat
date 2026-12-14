@@ -345,6 +345,12 @@ async def end_serial_restriction(serial: str, *, ended_by: int) -> bool:
 
 # ---------- restrictions ----------
 
+def has_expired(restriction: dict | None) -> bool:
+    """A restriction past its end time that the expiry loop (once a minute) hasn't ended yet."""
+    expires = restriction.get("expires_at") if restriction else None
+    return expires is not None and expires <= now()
+
+
 @quiet
 async def active_restriction(user_id: int) -> dict | None:
     return await db.fetchone(
@@ -657,6 +663,8 @@ async def restriction_for(user) -> dict | None:
         active = await asyncio.wait_for(active_restriction(user.id), timeout=2)
     except asyncio.TimeoutError:
         active = None
+    if has_expired(active):
+        return None  # it's over; the expiry loop takes the role off within a minute
     if active:
         return active
     role_id = getattr(constants, "RESTRICTED_ROLE_ID", None)

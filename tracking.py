@@ -258,7 +258,7 @@ class TrackingCog(commands.Cog):
         # Leaving and rejoining doesn't get rid of a restriction
         active = await records.active_restriction(member.id)
         role = member.guild.get_role(RESTRICTED_ROLE_ID) if RESTRICTED_ROLE_ID else None
-        if active and role and role not in member.roles:
+        if active and not records.has_expired(active) and role and role not in member.roles:
             self.own_role_changes.add(member.id)
             try:
                 await member.add_roles(role, reason="Restricted before leaving the server")
