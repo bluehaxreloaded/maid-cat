@@ -162,12 +162,34 @@ def _png(fig) -> bytes:
     return out.getvalue()
 
 
-def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str, label: str) -> bytes:
+def _plot_line(ax, x: list, values: list, color: str):
+    """A 2px line whose last point, the period that isn't over yet, is drawn dashed with a hollow dot,
+    so a dip there reads as "so far" rather than as a drop."""
+    dots = "o" if len(values) <= 31 else None
+    if len(values) < 2:
+        ax.plot(x, values, color=color, linewidth=2, marker="o", markersize=4)
+        return
+    ax.plot(x[:-1], values[:-1], color=color, linewidth=2, marker=dots, markersize=4, solid_capstyle="round")
+    ax.plot(x[-2:], values[-2:], color=color, linewidth=2, linestyle=(0, (2, 2)))
+    ax.plot(x[-1:], values[-1:], color=color, marker="o", markersize=6, markerfacecolor=SURFACE,
+            markeredgewidth=2, linestyle="none")
+
+
+def _date_axis(ax):
     import matplotlib.dates as mdates
 
+    locator = mdates.AutoDateLocator(minticks=4, maxticks=8)
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+
+
+UNITS = {"week": "day", "month": "day", "year": "week", "all": "month"}
+
+
+def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str, label: str) -> bytes:
     total_soap, total_nnid = sum(counts["SOAP"]), sum(counts["NNID"])
-    unit = {"week": "day", "month": "day", "year": "week", "all": "month"}[period]
-    fig = _figure("SOAPs and NNID transfers", f"Per {unit}, {label}")
+    unit = UNITS[period]
+    fig = _figure("SOAPs and NNID transfers", f"Per {unit}, {label}. The dashed end is this {unit} so far")
     ax = _axes(fig, (0.07, 0.11, 0.78, 0.68))
     ax.yaxis.get_major_locator().set_params(integer=True)
     top = max(max(counts["SOAP"]), max(counts["NNID"]), 1) * 1.15
@@ -179,8 +201,7 @@ def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str
     apart = len(ends) == 2 and abs(ends[0] - ends[1]) < top * 0.07
     for n, (i, kind, name, total) in enumerate(lines):
         values = counts[kind]
-        ax.plot(buckets, values, color=SERIES[i], linewidth=2, marker="o" if len(values) <= 31 else None,
-                markersize=4, solid_capstyle="round")
+        _plot_line(ax, buckets, values, SERIES[i])
         # Named at the end of the line, so colour is never the only way to tell them apart
         # The higher end goes up and the lower one down; on a tie, SOAPs go up
         higher = values[-1] > ends[1 - n] or (values[-1] == ends[1 - n] and n == 0) if apart else False
@@ -188,9 +209,7 @@ def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str
         ax.annotate(f"{name} ({total})", (buckets[-1], values[-1]), xytext=(8, nudge), textcoords="offset points",
                     color=TEXT, fontsize=10, va="center", annotation_clip=False)
     ax.set_ylim(bottom=0, top=top)
-    locator = mdates.AutoDateLocator(minticks=4, maxticks=8)
-    ax.xaxis.set_major_locator(locator)
-    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+    _date_axis(ax)
     return _png(fig)
 
 
@@ -250,12 +269,24 @@ def draw_hours(hours: list[int], subtitle: str) -> bytes:
 
 # ---------- reading the database ----------
 
-async def _transfers(since: datetime | None) -> list[dict]:
-    if since is None:
-        return await db.fetchall("SELECT kind, outcome, method, serial, soaper_id, completed_at FROM transfers")
+TRANSFER_COLUMNS = """t.kind, t.outcome, t.method, t.soaper_id, t.user_id, t.donor, t.completed_at,
+    COALESCE(NULLIF(t.serial, ''), NULLIF(c.serial, 'SKIP'), c.exefs_serial) AS serial"""
+
+
+async def _transfers(since: datetime | None, until: datetime | None = None) -> list[dict]:
+    """Transfers in the period. A transfer with no serial of its own (older imported ones) takes the one
+    recorded for its channel, when there is one."""
+    where, params = [], []
+    if since is not None:
+        where.append("t.completed_at >= %s")
+        params.append(since)
+    if until is not None:
+        where.append("t.completed_at < %s")
+        params.append(until)
     return await db.fetchall(
-        "SELECT kind, outcome, method, serial, soaper_id, completed_at FROM transfers WHERE completed_at >= %s",
-        (since,),
+        f"""SELECT {TRANSFER_COLUMNS} FROM transfers t LEFT JOIN channels c ON c.channel_id = t.channel_id
+            {"WHERE " + " AND ".join(where) if where else ""}""",
+        tuple(params),
     )
 
 
