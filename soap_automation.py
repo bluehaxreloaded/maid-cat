@@ -9,6 +9,7 @@ from discord.ext import commands, tasks
 import constants
 import db
 import records
+from status import database_down
 from perms import _has_role_or_higher, can_use, command_with_perms
 from log import log_to_soaper_log
 from constants import (
@@ -445,6 +446,12 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
     return concerns
 
 
+DATABASE_DOWN_TEXT = (
+    "⏸️ SOAPs are paused because the database isn't responding. Start SOAP works again once it's back. "
+    "Staff can start one anyway."
+)
+
+
 class ConfirmStartView(discord.ui.View):
     """Are you sure? for Start SOAP on a request with concerns. Shown only to the Soaper who pressed it."""
 
@@ -454,12 +461,14 @@ class ConfirmStartView(discord.ui.View):
         queue_message: discord.Message,
         channel: discord.TextChannel,
         override_restriction: bool = False,
+        override_database: bool = False,
     ):
         super().__init__(timeout=300)
         self.queue_view = queue_view
         self.queue_message = queue_message
         self.channel = channel
         self.override_restriction = override_restriction  # Staff starting a request with a restricted serial
+        self.override_database = override_database  # Staff starting a request while the database is down
 
     async def _finish(self, interaction: discord.Interaction, text: str):
         for item in self.children:
@@ -470,7 +479,11 @@ class ConfirmStartView(discord.ui.View):
     async def yes_button(self, button: discord.ui.Button, interaction: discord.Interaction):
         await self._finish(interaction, "Starting...")
         await self.queue_view.start_soap(
-            interaction, self.queue_message, self.channel, override_restriction=self.override_restriction
+            interaction,
+            self.queue_message,
+            self.channel,
+            override_restriction=self.override_restriction,
+            override_database=self.override_database,
         )
 
     @discord.ui.button(label="No", style=discord.ButtonStyle.secondary)
@@ -528,9 +541,11 @@ class SoapQueueView(discord.ui.View):
         queue_message: discord.Message,
         channel: discord.TextChannel,
         override_restriction: bool = False,
+        override_database: bool = False,
     ):
         """Send the request to soap-cat and mark it approved. The interaction must already be responded to.
-        override_restriction: Staff confirmed starting it even though the serial is restricted."""
+        override_restriction: Staff confirmed starting it even though the serial is restricted.
+        override_database: Staff confirmed starting it even though the database is down."""
         try:
             queue_message = await queue_message.channel.fetch_message(queue_message.id)
         except discord.HTTPException:
@@ -539,6 +554,9 @@ class SoapQueueView(discord.ui.View):
         embed = queue_message.embeds[0] if queue_message.embeds else None
         if embed and embed.footer and embed.footer.text:
             await interaction.followup.send(f"Already handled: {embed.footer.text}.", ephemeral=True)
+            return
+        if database_down(interaction.client) and not (override_database and can_use(interaction.user, "Staff")):
+            await interaction.followup.send(DATABASE_DOWN_TEXT, ephemeral=True)
             return
         restricted = await _restricted_serial_text(embed)
         if restricted and not (override_restriction and can_use(interaction.user, "Staff")):
@@ -569,6 +587,24 @@ class SoapQueueView(discord.ui.View):
             await gray_out_request(interaction.message, "Channel deleted before it was started")
             return
 
+        if database_down(interaction.client):
+            if not can_use(interaction.user, "Staff"):
+                await interaction.response.send_message(DATABASE_DOWN_TEXT, ephemeral=True)
+                return
+            confirm = discord.Embed(
+                title="⏸️ Start it anyway?",
+                description=(
+                    "The database isn't responding, so this SOAP won't be recorded and restriction, limit and "
+                    "history checks can't run.\n\nYou're Staff, so you can start it anyway."
+                ),
+                color=discord.Color.red(),
+            )
+            await interaction.response.send_message(
+                embed=confirm,
+                view=ConfirmStartView(self, interaction.message, channel, override_database=True),
+                ephemeral=True,
+            )
+            return
         request = interaction.message.embeds[0] if interaction.message.embeds else None
         if restricted := await _restricted_serial_text(request):
             if not can_use(interaction.user, "Staff"):

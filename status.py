@@ -21,6 +21,15 @@ DB_FAILS_BEFORE_ALERT = 2  # one slow query isn't an outage
 DB_TIMEOUT_SECONDS = 10
 
 
+def database_down(bot) -> bool:
+    """The database isn't answering: the health check has alerted, or a query failed in the last minute.
+    Instant, so it can be checked before answering a button press."""
+    if not db.enabled():
+        return False
+    cog = bot.get_cog("StatusCog")
+    return db.recently_down() or (cog is not None and cog.db_ok is False)
+
+
 def _ago(seconds: float) -> str:
     seconds = int(seconds)
     if seconds < 60:
@@ -98,7 +107,8 @@ class StatusCog(commands.Cog):
                 await self._alert(
                     "🔴 Database Not Responding",
                     "maid-cat can't reach the database. Nothing is being recorded, and restriction, "
-                    "limit and history checks are being skipped.",
+                    "limit and history checks are being skipped. Start SOAP is paused until it's back "
+                    "(Staff can still start one).",
                     discord.Color.red(),
                 )
             return  # soap-cat can't be checked without the database

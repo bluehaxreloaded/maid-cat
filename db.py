@@ -65,6 +65,11 @@ def enabled() -> bool:
     return bool(CONFIG) and mysql is not None
 
 
+def recently_down() -> bool:
+    """The last connection attempt failed less than DOWN_SECONDS ago."""
+    return time.monotonic() < _down_until
+
+
 def _connect():
     conn = mysql.connector.connect(
         **CONFIG, autocommit=True, connection_timeout=10, charset="utf8mb4", collation="utf8mb4_unicode_ci"
