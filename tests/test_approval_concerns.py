@@ -45,3 +45,8 @@ def test_warnings_are_concerns():
         "Unusual region code `UF`",
         "Their serial didn't match their essential.exefs",
     ]
+
+
+def test_helpee_left_is_a_concern():
+    concerns = approval_concerns(_request(**{"Helpee Left": "⚠️ They left the server <t:0:R>"}))
+    assert concerns == ["They left the server"]

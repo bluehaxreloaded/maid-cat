@@ -377,6 +377,8 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
         concerns.append(f"Region code `{info.region_code}` isn't one we know")
     if "didn't match their essential.exefs" in fields.get("Case Notes", ""):
         concerns.append("Their serial didn't match their essential.exefs")
+    if HELPEE_LEFT_FIELD in fields:
+        concerns.append("They left the server")
     return concerns
 
 
@@ -494,6 +496,9 @@ class SoapQueueView(discord.ui.View):
             await interaction.response.send_message(restricted, ephemeral=True)
             return
         concerns = approval_concerns(request)
+        helpee = helpee_id(channel)
+        if helpee and channel.guild.get_member(helpee) is None and "They left the server" not in concerns:
+            concerns.append("They left the server")  # left while the bot was offline, so the request isn't marked
         if concerns:
             confirm = discord.Embed(
                 title="⚠️ Are you sure?",
@@ -546,27 +551,52 @@ class SoapQueueView(discord.ui.View):
         await self._close_request(interaction, "Held for review", discord.Color.yellow())
 
 
-async def close_queue_request(guild: discord.Guild, channel_id: int, action: str):
-    """Gray out a channel's soap-queue request that nobody acted on, because the channel closed or moved
-    before it was started, so it doesn't sit there with working buttons. Requests a Soaper already handled
-    (they have a footer) are left alone."""
+HELPEE_LEFT_FIELD = "Helpee Left"
+
+
+async def open_queue_request(guild: discord.Guild, channel_id: int) -> discord.Message | None:
+    """A channel's soap-queue request that nobody acted on yet, from the last 100 requests. None if the newest
+    request for the channel was already handled (it has a footer) or there isn't one."""
     queue_id = getattr(constants, "SOAP_QUEUE_CHANNEL_ID", None)
     queue = guild.get_channel(queue_id) if queue_id else None
     if queue is None:
-        return
+        return None
+    async for message in queue.history(limit=100):
+        if message.author.id != guild.me.id or not message.embeds:
+            continue
+        embed = message.embeds[0]
+        if f"<#{channel_id}>" not in (embed.description or ""):
+            continue
+        return None if embed.footer and embed.footer.text else message
+    return None
+
+
+async def close_queue_request(guild: discord.Guild, channel_id: int, action: str):
+    """Gray out a channel's soap-queue request that nobody acted on, because the channel closed or moved
+    before it was started, so it doesn't sit there with working buttons."""
     try:
-        async for message in queue.history(limit=100):
-            if message.author.id != guild.me.id or not message.embeds:
-                continue
-            embed = message.embeds[0]
-            if f"<#{channel_id}>" not in (embed.description or ""):
-                continue
-            if embed.footer and embed.footer.text:
-                return  # newest request for this channel was already handled
+        if message := await open_queue_request(guild, channel_id):
             await gray_out_request(message, action)
-            return
     except discord.HTTPException as e:
         print(f"Could not close the soap-queue request for channel {channel_id}: {e}")
+
+
+async def mark_helpee_left(guild: discord.Guild, channel_id: int):
+    """The helpee left the server before their request was started: turn it orange with a field saying so.
+    The buttons still work, but Start SOAP asks "are you sure?" first."""
+    try:
+        message = await open_queue_request(guild, channel_id)
+        if message is None:
+            return
+        embed = message.embeds[0].copy()
+        if any(f.name == HELPEE_LEFT_FIELD for f in embed.fields):
+            return
+        embed.color = discord.Color.orange()
+        left_at = int(datetime.now(timezone.utc).timestamp())
+        embed.add_field(name=HELPEE_LEFT_FIELD, value=f"⚠️ They left the server <t:{left_at}:R>", inline=False)
+        await message.edit(embed=embed)
+    except discord.HTTPException as e:
+        print(f"Could not mark the soap-queue request for channel {channel_id}: {e}")
 
 
 async def gray_out_request(message: discord.Message, action: str):
@@ -1877,6 +1907,13 @@ class SOAPAutomationCog(commands.Cog):
         forget_essential(channel)
         if getattr(channel, "category_id", None) == SOAP_CHANNEL_CATEGORY_ID:
             await close_queue_request(channel.guild, channel.id, "Channel deleted before it was started")
+
+    @commands.Cog.listener()
+    async def on_member_remove(self, member: discord.Member):
+        """Mark the soap-queue request of a helpee who left before it was started."""
+        for channel in member.guild.text_channels:
+            if channel.category_id == SOAP_CHANNEL_CATEGORY_ID and helpee_id(channel) == member.id:
+                await mark_helpee_left(member.guild, channel.id)
 
     @commands.Cog.listener()
     async def on_guild_channel_update(self, before: discord.abc.GuildChannel, after: discord.abc.GuildChannel):
