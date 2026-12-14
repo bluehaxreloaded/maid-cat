@@ -424,7 +424,6 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:16px}
 """
 
 JS = """
-const pad=n=>String(n).padStart(2,"0");
 const rel=s=>{const d=s-Date.now()/1000,a=Math.abs(d),u=[[31536000,"year"],[2592000,"month"],[86400,"day"],[3600,"hour"],[60,"minute"],[1,"second"]];
 for(const [n,w] of u){if(a>=n||n===1){const v=Math.round(a/n);return d<0?`${v} ${w}${v===1?"":"s"} ago`:`in ${v} ${w}${v===1?"":"s"}`}}};
 document.querySelectorAll("[data-ts]").forEach(el=>{const s=+el.dataset.ts,d=new Date(s*1000),f=el.dataset.f;
@@ -592,10 +591,6 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
     res = _Resolver(bot, channel.guild, all_messages or messages)
     by_id = {m.id: m for m in all_messages or messages}
     now = datetime.now(timezone.utc)
-
-    def who(uid, user):
-        name = user.display_name if user else f"Unknown ({uid})"
-        return _esc(name)
 
     # Summary cards
     helpee_name = f"{_esc(helpee.display_name)} <span class=\"sub\">@{_esc(helpee.name)}</span>" if helpee else "Unknown"
