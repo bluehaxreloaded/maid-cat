@@ -223,6 +223,63 @@ class SerialCog(commands.Cog):
             )
         await ctx.respond(embed=embed)
 
+    @command_with_perms(
+        min_role="Soaper",
+        name="serialhistory",
+        aliases=["serialinfo", "serials", "lookupserial"],
+        help="Show every SOAP and NNID transfer on a serial, who it was for, and its restrictions",
+    )
+    async def serialhistory(self, ctx, serial: BridgeOption(str, "Serial number to look up")):
+        if not db.enabled():
+            await ctx.respond("Serial history needs the database, which isn't set up.", ephemeral=True)
+            return
+        info = read_serial(serial)
+        if info is None:
+            await ctx.respond(
+                f"`{discord.utils.escape_markdown(serial)[:40]}` isn't a valid serial number format.", ephemeral=True
+            )
+            return
+        report = await records.serial_report(info.serial)
+        if report is None:
+            await ctx.respond("Couldn't read the database. Please try again.", ephemeral=True)
+            return
+
+        def ts(dt) -> str:
+            return f"<t:{int(records.utc(dt).timestamp())}:f>"
+
+        transfers, restrictions = report["transfers"], report["restrictions"]
+        active = next((r for r in restrictions if r["ended_at"] is None), None)
+        people = {t["user_id"] for t in transfers}
+        embed = discord.Embed(
+            title="🔢 Serial History",
+            description=f"`{info.serial}`" + (f" · {describe_serial(info)}" if describe_serial(info) else ""),
+            color=discord.Color.red() if active else (discord.Color.orange() if len(people) > 1 else discord.Color.blue()),
+        )
+        if transfers:
+            soaps = sum(t["kind"] == "SOAP" for t in transfers)
+            nnids = len(transfers) - soaps
+            summary = f"**{soaps}** SOAP{'s' if soaps != 1 else ''}, **{nnids}** NNID transfer{'s' if nnids != 1 else ''}"
+            summary += f" for **{len(people)}** {'person' if len(people) == 1 else '⚠️ different people'}"
+            lines = []
+            for t in transfers[:15]:
+                how = "lottery" if t["outcome"] == "lottery" else t["method"]
+                by = f" by <@{t['soaper_id']}>" if t["soaper_id"] else ""
+                lines.append(f"{ts(t['completed_at'])} {t['kind']} for <@{t['user_id']}>, {how}{by}")
+            if len(transfers) > 15:
+                lines.append(f"...and {len(transfers) - 15} older")
+            embed.add_field(name="Transfers", value=(summary + "\n" + "\n".join(lines))[:1024], inline=False)
+        else:
+            embed.add_field(name="Transfers", value="None on record.", inline=False)
+
+        if restrictions:
+            lines = []
+            for r in restrictions:
+                state = "⛔ Active" if r["ended_at"] is None else f"Lifted {ts(r['ended_at'])}"
+                by = f" by <@{r['moderator_id']}>" if r["moderator_id"] else ""
+                lines.append(f"{state}: {r['reason'] or 'no reason given'} (restricted {ts(r['created_at'])}{by})")
+            embed.add_field(name="Restrictions", value="\n".join(lines)[:1024], inline=False)
+        await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
     @staticmethod
     async def _serial_for_restriction(ctx, serial: str) -> str | None:
         """The cleaned serial to restrict or unrestrict, or None after telling Staff what's wrong."""

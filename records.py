@@ -303,6 +303,21 @@ async def active_serial_restriction(serial: str | None) -> dict | None:
 
 
 @quiet
+async def serial_report(serial: str) -> dict | None:
+    """Everything recorded about a serial, for .serialhistory: its transfers (newest first) and restrictions."""
+    base = serial_base(serial)
+    transfers = await db.fetchall(
+        """SELECT kind, outcome, method, user_id, soaper_id, completed_at FROM transfers
+           WHERE serial_base = %s ORDER BY completed_at DESC""",
+        (base,),
+    )
+    restrictions = await db.fetchall(
+        "SELECT * FROM serial_restrictions WHERE serial_base = %s ORDER BY created_at DESC LIMIT 10", (base,)
+    )
+    return {"transfers": transfers, "restrictions": restrictions}
+
+
+@quiet
 async def add_serial_restriction(serial: str, *, moderator_id: int, reason: str | None) -> bool:
     """Restrict a serial. False if it's already restricted."""
     if await active_serial_restriction(serial):
