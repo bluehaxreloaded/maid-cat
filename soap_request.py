@@ -72,7 +72,7 @@ class CFWCheckView(discord.ui.View):
                 value="Is your console region-changed?",
                 inline=False,
             )
-            embed.set_footer(text="Questions? Drop us a line in #soap-help")
+            embed.set_footer(text="Questions? Ask in #soap-help.")
             view = RegionChangeView(interaction.user)
             await interaction.response.edit_message(embed=embed, view=view)
 
@@ -366,7 +366,7 @@ class SOAPRequestView(discord.ui.View):
             value="Is your console on custom firmware?",
             inline=False,
         )
-        embed.set_footer(text="Questions? Drop us a line in #soap-help")
+        embed.set_footer(text="Questions? Ask in #soap-help.")
 
         view = CFWCheckView()
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)

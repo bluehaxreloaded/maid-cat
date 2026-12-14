@@ -542,7 +542,7 @@ async def helpee_history(user_id: int, serial: str | None) -> dict | None:
 
 # ---------- refusing restricted users ----------
 
-BLOCKED_FOOTER = "If you believe this is in error, please ask in #soap-help."
+BLOCKED_FOOTER = "Think this is a mistake? Ask in #soap-help."
 
 async def restriction_for(user) -> dict | None:
     """The user's restriction if they're restricted (by the role, or an active one in the database), else None."""
@@ -568,16 +568,16 @@ def restricted_text(kind: str, restriction: dict) -> str:
         ends = int(restriction["expires_at"].replace(tzinfo=timezone.utc).timestamp())
         length = f"This restriction ends <t:{ends}:f> (<t:{ends}:R>)."
     else:
-        length = "This restriction may be temporary or permanent, depending on the reason."
+        length = "This restriction has no end date."
     return (
-        f"You are unable to request a new {kind} transfer. {length}\n\n"
-        f"You may still receive help with previously completed {kind} transfers in #soap-help."
+        f"You can't request a new {kind} transfer. {length}\n\n"
+        f"You can still get help with past {kind} transfers in #soap-help."
     )
 
 
 def restricted_embed(kind: str, restriction: dict) -> discord.Embed:
     embed = discord.Embed(
-        title="⛔ Restricted from Bluehax Services",
+        title="⛔ You Can't Request Transfers Right Now",
         description=restricted_text(kind, restriction),
         color=discord.Color.red(),
     )

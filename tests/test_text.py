@@ -35,7 +35,7 @@ def test_restricted_text():
     ends = datetime(2026, 1, 1)
     timed = restricted_text("SOAP", {"expires_at": ends})
     assert f"<t:{int(ends.replace(tzinfo=timezone.utc).timestamp())}:R>" in timed
-    assert "may be temporary or permanent" in restricted_text("NNID", {"expires_at": None})
+    assert "has no end date" in restricted_text("NNID", {"expires_at": None})
 
 
 def test_limit_text():

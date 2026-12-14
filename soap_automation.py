@@ -175,8 +175,8 @@ def awaiting_approval_embed(
     """Sent once steps 1 and 2 are done and the request is in soap-queue."""
     awaiting_emoji = discord.utils.get(guild.emojis, id=AWAITING_EMOTE_ID) if guild else None
     description = (
-        "Please wait for our Soapers to review your case. Once approved, your SOAP Transfer will begin "
-        "automatically and you will be notified upon its completion."
+        "Please wait for a Soaper to approve your request. Once it's approved, your SOAP will start "
+        "automatically and you'll be pinged when it's done."
     )
     if wait:
         description += f"\n\n{wait}"
@@ -196,13 +196,13 @@ def after_hours_embed() -> discord.Embed:
     embed = discord.Embed(
         title=AFTER_HOURS_TITLE,
         description=(
-            "It is currently after-hours for most of the staff members of this server, therefore it may take longer "
-            "than usual for your SOAP Transfer to be approved, or for us to provide help or answer questions.\n\n"
-            "You don't need to do anything else for now. We'll get to your request as soon as possible."
+            "Most of our staff are offline right now, so it may take longer than usual to approve your SOAP "
+            "or answer questions.\n\n"
+            "You don't need to do anything else for now. We'll get to your request as soon as we can."
         ),
         color=discord.Color(0xD50032),
     )
-    embed.set_footer(text="We appreciate your patience and understanding!")
+    embed.set_footer(text="Thanks for waiting!")
     return embed
 
 
@@ -237,7 +237,7 @@ async def mark_soap_approved(channel: discord.TextChannel):
         return  # already approved (Start SOAP and the transfer starting both call this)
     embed = discord.Embed(
         title=APPROVED_TITLE,
-        description="Transfer will begin momentarily...",
+        description="Your SOAP is starting...",
         color=discord.Color.green(),
     )
     try:
@@ -429,10 +429,10 @@ class SoapQueueView(discord.ui.View):
 
         manual_embed = discord.Embed(
             title="⚠️ Moving to Manual",
-            description="This SOAP Request has been selected to be performed manually by a Soaper.",
+            description="A Soaper will do your SOAP manually.",
             color=discord.Color.orange(),
         )
-        manual_embed.set_footer(text="Please wait for assistance and prepare to answer any questions.")
+        manual_embed.set_footer(text="Please wait here and be ready to answer any questions.")
         await delete_awaiting_message(channel)
         await channel.send(embed=manual_embed)
         await self._close_request(interaction, "Held for review", discord.Color.yellow())
@@ -990,7 +990,7 @@ class SerialNumberModal(discord.ui.Modal):
                 "4. Select `essential.exefs`\n"
                 "5. Select `Copy to 0:/gm9/out` (select Overwrite if prompted)\n"
                 "6. Power off your console\n"
-                "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you do not have a PC available, ask us about a solution\n"
+                "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
                 "8. Navigate to `/gm9/out/` on your SD, where `essential.exefs` should be located\n\n"
                 "Were you able to get your essential.exefs file?"
             ),
@@ -1583,7 +1583,7 @@ class SOAPAutomationCog(commands.Cog):
         # Welcome embed
         welcome_embed = discord.Embed(
             title=WELCOME_TITLE,
-            description="We're excited to assist you! To get started, please read the following:\n\n",
+            description="Follow the steps below to get started.",
             color=discord.Color.blue(),
         )
         await channel.send(content=user.mention, embed=welcome_embed)
@@ -1859,12 +1859,12 @@ class SOAPAutomationCog(commands.Cog):
         progress_footers = {
             "START": "Initializing SOAP transfer...",
             "QUEUED": "Your request is in the queue, please wait...",
-            "CLEANINTY_INIT": "Initializing cleaninty...",
-            "CLEANINTY_INIT_SUCCESS": "Cleaninty initialized...",
+            "CLEANINTY_INIT": "Connecting to Nintendo...",
+            "CLEANINTY_INIT_SUCCESS": "Connected to Nintendo...",
             "SERIAL_CHECK_ATTEMPT": "Verifying serial number...",
-            "ESHOP_REGION_CHANGE_ATTEMPT": "Attempting eShopRegionChange on source...",
-            "SYSTEM_TRANSFER_ATTEMPT": "Sticky titles are sticking, performing system transfer...",
-            "ESHOP_REGION_CHANGE_SUCCESS": "Sticky titles aren't sticking (soap lottery), deleting eShop account...",
+            "ESHOP_REGION_CHANGE_ATTEMPT": "Checking if a system transfer is needed...",
+            "SYSTEM_TRANSFER_ATTEMPT": "A system transfer is needed, doing it now...",
+            "ESHOP_REGION_CHANGE_SUCCESS": "No system transfer needed (SOAP lottery), removing the old eShop account...",
             "ESHOP_DELETE_SUCCESS": "eShop account deleted successfully...",
             "SYSTEM_TRANSFER_SUCCESS": "System transfer completed successfully...",
             "SUCCESS": "SOAP transfer completed successfully!",
@@ -1917,7 +1917,7 @@ class SOAPAutomationCog(commands.Cog):
             )
             embed = discord.Embed(
                 title="🎉 SOAP Transfer Complete",
-                description="Please follow the following steps to verify that everything is working correctly:\n\n"
+                description="Please follow these steps to check that everything is working:\n\n"
                 f"**1.** {boot_instruction}\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and ensure the desired country is selected.\n"
@@ -1948,7 +1948,7 @@ class SOAPAutomationCog(commands.Cog):
             )
             embed = discord.Embed(
                 title="🎉 SOAP Transfer Complete",
-                description="You won the Soap Lottery! Please follow the following steps to verify that everything is working correctly:\n\n"
+                description="You won the Soap Lottery! Please follow these steps to check that everything is working:\n\n"
                 f"**1.** {boot_instruction}\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and ensure the desired country is selected.\n"

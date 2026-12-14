@@ -179,7 +179,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         embed = discord.Embed(
             title="🎉 SOAP Transfer Complete",
             description=(
-                "Please follow the following steps to verify that everything is working correctly:\n\n"
+                "Please follow these steps to check that everything is working:\n\n"
                 "**1.** Boot the console normally (with the SD inserted into the console)\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and ensure the desired country is selected.\n"
@@ -210,7 +210,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         embed = discord.Embed(
             title="🎉 SOAP Transfer Complete",
             description=(
-                "You won the Soap Lottery! Please follow the following steps to verify that everything is working correctly:\n\n"
+                "You won the Soap Lottery! Please follow these steps to check that everything is working:\n\n"
                 "**1.** Boot the console normally (with the SD inserted into the console)\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and ensure the desired country is selected.\n"
@@ -316,7 +316,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             ),
             color=discord.Color.orange(),
         )
-        embed.set_footer(text="If you need help with any of these steps, feel free to ask!")
+        embed.set_footer(text="Ask us if you need help with any of these steps.")
         await ctx.respond(embed=embed)
 
     @command_with_perms(
@@ -329,7 +329,6 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             "[**3ds.hacks.guide**](<https://3ds.hacks.guide/>)",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="This guide contains comprehensive instructions for modding your 3DS console.")
         await ctx.respond(embed=embed)
 
     @command_with_perms(
@@ -343,7 +342,6 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             "[**Region Changing Guide**](<https://3ds.hacks.guide/region-changing.html>)",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="Follow the guide carefully to change your console's region.")
         await ctx.respond(embed=embed)
 
     @command_with_perms(
@@ -468,7 +466,6 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             "[**Cleaninty Article**](<https://wiki.hacks.guide/wiki/3DS:Cleaninty>)",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="This article provides an overview of the SOAP transfer process.")
         await ctx.respond(embed=embed)
 
     @command_with_perms(
@@ -580,7 +577,6 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             "[**SD Card Formatting Guide**](<https://3ds.hacks.guide/formatting-sd-(windows).html>)",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="Proper formatting ensures your SD card works correctly with your 3DS.")
         await ctx.respond(embed=embed)
 
     @command_with_perms(name="donors", help="How to donate consoles for SOAPs")
@@ -713,7 +709,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 "4. Navigate to `[S:] SYSNAND VIRTUAL`, press A on `nand.bin` and select `NAND image options...` -> `Update embedded backup`\n"
                 "5. Then go back to `[S:] SYSNAND VIRTUAL`, press A on `essential.exefs` and select `Copy to 0:/gm9/out`\n"
                 "6. Power off your console\n"
-                "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you do not have a PC available, ask us about a solution\n"
+                "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
                 "8. Navigate to /gm9/out/, where essential.exefs should be located\n"
                 "9. Upload the essential.exefs file and provide your serial number below\n"
                 "10. Please wait for a Soaper to assist you"
@@ -737,7 +733,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             "[**NAND Savegame Transfer Guide**](<https://wiki.hacks.guide/wiki/3DS:NAND_Savegame_Transfer>)",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="Feel free to ping @_themaniac with any questions.")
+        embed.set_footer(text="Ping @_themaniac if you have any questions.")
         await ctx.respond(embed=embed)
 
 

@@ -76,7 +76,7 @@ class FilesCheckView(discord.ui.View):
                 "• Your source console is a New 3DS/2DS and you want to transfer to an Old 3DS/2DS",
                 inline=False,
             )
-            embed.set_footer(text="Questions? Drop us a line in #soap-help")
+            embed.set_footer(text="Questions? Ask in #soap-help.")
             view = BrokenConsoleCheckView(interaction.user)
             await interaction.response.edit_message(embed=embed, view=view)
 
@@ -121,7 +121,7 @@ class BrokenConsoleCheckView(discord.ui.View):
                 value="Select the reason that best applies:",
                 inline=False,
             )
-            embed.set_footer(text="Questions? Drop us a line in #soap-help")
+            embed.set_footer(text="Questions? Ask in #soap-help.")
             view = BrokenReasonView(self.user)
             await interaction.response.edit_message(embed=embed, view=view)
 
@@ -137,7 +137,7 @@ class BrokenConsoleCheckView(discord.ui.View):
                 value="Is your **target console** (the console you want to transfer to) on custom firmware?",
                 inline=False,
             )
-            embed.set_footer(text="Questions? Drop us a line in #soap-help")
+            embed.set_footer(text="Questions? Ask in #soap-help.")
             view = CFWCheckView(self.user)
             await interaction.response.edit_message(embed=embed, view=view)
 
@@ -235,8 +235,7 @@ class BrokenReasonView(discord.ui.View):
                 title="🔒 Unable to Request NNID Transfer",
                 description=(
                     "We cannot perform NNID transfers when the source console was **sold** or **given away**.\n\n"
-                    "Assisting could risk tampering with the new owner's Nintendo Network ID as we can only transfer all NNIDs linked to a console at once.\n\n"
-                    "We apologize for the inconvenience."
+                    "Doing it could mess with the new owner's Nintendo Network ID, since we can only transfer every NNID linked to a console at once."
                 ),
                 color=discord.Color.red(),
             )
@@ -256,7 +255,7 @@ class BrokenReasonView(discord.ui.View):
                 value="Is your **target console** (the console you want to transfer to) on custom firmware?",
                 inline=False,
             )
-            embed.set_footer(text="Questions? Drop us a line in #soap-help")
+            embed.set_footer(text="Questions? Ask in #soap-help.")
             view = CFWCheckView(self.user)
             await interaction.response.edit_message(embed=embed, view=view)
 
@@ -454,7 +453,7 @@ class NNIDRequestView(discord.ui.View):
             value="Do you have one of the required files (see above) from your *source console*?",
             inline=False,
         )
-        embed.set_footer(text="Questions? Drop us a line in #soap-help")
+        embed.set_footer(text="Questions? Ask in #soap-help.")
 
         view = FilesCheckView()
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)

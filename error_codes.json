@@ -82,7 +82,7 @@
         "If you're using Pretendo, switch to Nintendo Network using the Nimbus app.",
         "Check your internet connection and try power cycling your router and modem.",
         "Enter alternate DNS settings (such as Google DNS: 8.8.8.8 and 8.8.4.4) into your 3DS Internet settings. [Guide](<https://en-americas-support.nintendo.com/app/answers/detail/a_id/217>)",
-        "If the issue persists, the server is most likely offline. Please wait for tomorrow and try again."
+        "If that doesn't fix it, the server is probably offline. Try again tomorrow."
       ],
       "service": "eShop"
     },
@@ -96,7 +96,7 @@
         "**First, rule out connection or maintenance:** If you're using Pretendo, switch to Nintendo Network using the Nimbus app.",
         "Check your internet connection and try power cycling your router and modem.",
         "Enter alternate DNS settings (such as Google DNS: 8.8.8.8 and 8.8.4.4) into your 3DS Internet settings. [Guide](<https://en-americas-support.nintendo.com/app/answers/detail/a_id/217>)",
-        "If the issue persists, the server is most likely offline. Please wait for tomorrow and try again.",
+        "If that doesn't fix it, the server is probably offline. Try again tomorrow.",
         "**Then, check your region:** Confirm which country your Nintendo 3DS system is set to in **System Settings → Other Settings → Profile → Region Settings**.",
         "In the Americas, the 3DS eShop is only available in the United States, Canada, Brazil, and Mexico.",
         "If you're in one of the supported countries and still get this error, double-check your region settings and try again. If the issue persists, please ask a Soaper for help.",
@@ -297,7 +297,7 @@
   },
   "022-2812": {
     "title": "NNID Console Ban",
-    "description": "This error indicates some sort of Nintendo Network ID ban on your console.",
+    "description": "Your console has a Nintendo Network ID ban.",
     "steps": [
       "Please ask a Soaper for help."
     ],

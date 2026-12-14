@@ -98,7 +98,7 @@ class ErrorResolutionView(discord.ui.View):
         embed = discord.Embed(
             title="🔍 SOAP Helper",
             description=(
-                "Need help with your SOAP transfer? We're here to help. Select the issue you're having from the dropdown below.\n\n"
+                "Select the issue you're having from the dropdown below.\n\n"
                 "If you can't find what you're looking for, select **'My option is not listed here.'** to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
@@ -526,7 +526,7 @@ class AwaitingErrorCodeView(discord.ui.View):
         embed = discord.Embed(
             title="🔍 SOAP Helper",
             description=(
-                "Need help with your SOAP transfer? We're here to help. Select the issue you're having from the dropdown below.\n\n"
+                "Select the issue you're having from the dropdown below.\n\n"
                 "If you can't find what you're looking for, select **'My option is not listed here.'** "
                 "to request assistance from a Soaper."
             ),
@@ -619,7 +619,7 @@ class InvalidErrorCodeView(discord.ui.View):
         embed = discord.Embed(
             title="🔍 SOAP Helper",
             description=(
-                "Need help with your SOAP transfer? We're here to help. Select the issue you're having from the dropdown below.\n\n"
+                "Select the issue you're having from the dropdown below.\n\n"
                 "If you can't find what you're looking for, select **'My option is not listed here.'** "
                 "to request assistance from a Soaper."
             ),
@@ -853,11 +853,11 @@ class SoapHelperDropdown(discord.ui.Select):
             embed = discord.Embed(
                 title="🧼 Can I request a SOAP for another 3DS?",
                 description=(
-                    "Yes, you may request multiple SOAPs for personal use. We do not encourage you to request SOAPs for others; "
-                    "please ask your friends to request their own SOAPs.\n\n"
-                    "You may **not** request SOAPs for consoles you intend on selling. Please direct your customers to request their own SOAPs. "
-                    "You will be blacklisted from requesting new SOAPs if it is discovered you are in violation of this.\n\n"
-                    "To request another SOAP, please finish the current SOAP request and create another request using <#1427093890787315913>."
+                    "Yes, you can request SOAPs for more than one of your own consoles. Please don't request SOAPs for other people; "
+                    "ask your friends to request their own.\n\n"
+                    "You may **not** request SOAPs for consoles you plan to sell. Tell your buyers to request their own. "
+                    "If we find out you did, you will be blacklisted from requesting SOAPs.\n\n"
+                    "To request another SOAP, finish this one first, then make a new request in <#1427093890787315913>."
                 ),
                 color=discord.Color.blue(),
             )
@@ -949,7 +949,7 @@ class SoapHelperCog(commands.Cog):
         embed = discord.Embed(
             title="🔍 SOAP Helper",
             description=(
-                "Need help with your SOAP transfer? We're here to help. Select the issue you're having from the dropdown below.\n\n"
+                "Select the issue you're having from the dropdown below.\n\n"
                 "If you can't find what you're looking for, select **'My option is not listed here.'** to request assistance from a Soaper."
             ),
             color=discord.Color.red(),

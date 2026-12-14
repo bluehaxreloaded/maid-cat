@@ -329,13 +329,12 @@ class ModerationCog(commands.Cog):
             embed = discord.Embed(
                 title=info_title,
                 description=(
-                    "This channel is to catch spam bots that flood the server with messages.\n\n"
-                    "If you can see this channel, **do not send messages here.** "
-                    "Messages sent in this channel will ban you from the server. If you are human, ignore this channel or remove it from your channel list."
+                    "This channel catches spam bots that flood the server with messages.\n\n"
+                    "**Do not send messages here.** Anyone who does is banned from the server. "
+                    "If you're human, ignore this channel or hide it from your channel list."
                 ),
                 color=discord.Color.yellow(),
             )
-            embed.set_footer(text="Do not type here or you will be banned.")
 
             try:
                 await channel.send(embed=embed)
