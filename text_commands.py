@@ -103,15 +103,21 @@ class NNIDAgreeView(discord.ui.View):
     async def agree_button(self, button: discord.ui.Button, interaction: discord.Interaction):
         channel = interaction.channel
         uid = helpee_id(channel) if isinstance(channel, discord.TextChannel) else None
-        if uid and interaction.user.id != uid:
+        if uid is None:
+            # Outside a helpee's channel nobody is waiting on an NNIDer, so don't ping them
+            await interaction.response.send_message("This only works in an NNID channel.", ephemeral=True)
+            return
+        if interaction.user.id != uid:
             await interaction.response.send_message(
                 "Only the person this channel is for can agree to this.", ephemeral=True
             )
             return
 
-        button.disabled = True
-        button.label = "Agreed"
-        await interaction.response.edit_message(view=self)
+        # A new view, since self is shared by every .nnidwarning message after a restart
+        view = NNIDAgreeView()
+        view.children[0].disabled = True
+        view.children[0].label = "Agreed"
+        await interaction.response.edit_message(view=view)
 
         role = _nnider_role(interaction.guild)
         embed = discord.Embed(
@@ -667,7 +673,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         if deferred:
             await ctx.followup.send("Sent!", ephemeral=True)
 
-    @command_with_perms(name="nnidwarning", help="Warning message for NNIDTransfers")
+    @command_with_perms(min_role="Soaper", name="nnidwarning", help="Warning message for NNIDTransfers")
     async def nnidwarning(self, ctx):
         embed = discord.Embed(
             title="⚠️ NNID Transfer Warning",
