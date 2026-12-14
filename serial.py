@@ -245,7 +245,7 @@ class SerialCog(commands.Cog):
         min_role="Soaper",
         name="serialhistory",
         aliases=["serialinfo", "serials", "lookupserial"],
-        help="Show every SOAP and NNID transfer on a serial, who it was for, and its restrictions",
+        help="Show every SOAP, NNID transfer and request on a serial, who it was for, and its restrictions",
     )
     async def serialhistory(self, ctx, serial: BridgeOption(str, "Serial number to look up")):
         if not db.enabled():
@@ -288,6 +288,21 @@ class SerialCog(commands.Cog):
             embed.add_field(name="Transfers", value=(summary + "\n" + "\n".join(lines))[:1024], inline=False)
         else:
             embed.add_field(name="Transfers", value="None on record.", inline=False)
+
+        requests = report.get("requests") or []
+        if requests:
+            requesters = {r["user_id"] for r in requests}
+            summary = (f"**{len(requests)}** channel{'s' if len(requests) != 1 else ''} opened by **{len(requesters)}** "
+                       f"{'person' if len(requesters) == 1 else '⚠️ different people'}")
+            lines = []
+            for r in requests[:10]:
+                state = "done" if r["completed_at"] else {"open": "open", "manual": "open, manual"}.get(r["status"], "not done")
+                lines.append(f"{ts(r['created_at'])} {r['kind']} by <@{r['user_id']}>, {state}")
+            if len(requests) > 10:
+                lines.append(f"...and {len(requests) - 10} older")
+            if len(requesters) > 1 and embed.color == discord.Color.blue():
+                embed.color = discord.Color.orange()
+            embed.add_field(name="Requests", value=(summary + "\n" + "\n".join(lines))[:1024], inline=False)
 
         consoles = await records.console_lookup(serial=info.serial) or []
         if consoles:

@@ -332,9 +332,25 @@ async def active_serial_restriction(serial: str | None) -> dict | None:
     )
 
 
+async def serial_requests(serial: str) -> list[dict]:
+    """Every channel opened with this serial, entered by the helpee or read from their essential.exefs, newest
+    first, whether or not it was ever SOAPed."""
+    base = serial_base(serial)
+    if not base:
+        return []
+    rows = await db.fetchall(
+        """SELECT channel_id, user_id, kind, status, serial, exefs_serial, created_at, completed_at FROM channels
+           WHERE user_id IS NOT NULL AND (serial LIKE %s OR exefs_serial LIKE %s) ORDER BY created_at DESC""",
+        (base + "%", base + "%"),
+    ) or []
+    # LIKE also finds longer serials that start the same way, so keep only real matches
+    return [r for r in rows if base in (serial_base(r["serial"]), serial_base(r["exefs_serial"]))]
+
+
 @quiet
 async def serial_report(serial: str) -> dict | None:
-    """Everything recorded about a serial, for .serialhistory: its transfers (newest first) and restrictions."""
+    """Everything recorded about a serial, for .serialhistory: its transfers (newest first), restrictions and the
+    channels opened with it."""
     base = serial_base(serial)
     transfers = await db.fetchall(
         """SELECT kind, outcome, method, user_id, soaper_id, completed_at FROM transfers
@@ -344,7 +360,7 @@ async def serial_report(serial: str) -> dict | None:
     restrictions = await db.fetchall(
         "SELECT * FROM serial_restrictions WHERE serial_base = %s ORDER BY created_at DESC LIMIT 10", (base,)
     )
-    return {"transfers": transfers, "restrictions": restrictions}
+    return {"transfers": transfers, "restrictions": restrictions, "requests": await serial_requests(serial)}
 
 
 @quiet
