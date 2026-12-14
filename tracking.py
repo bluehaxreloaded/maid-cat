@@ -12,6 +12,7 @@ from discord.ext.bridge import BridgeOption
 import db
 import records
 from exefs import console_id
+from helpee import sync_helpee_role
 from serial import read_serial
 from constants import RESTRICTED_ROLE_ID, BAN_LOG_ID
 from perms import _has_role_or_higher, command_with_perms
@@ -292,6 +293,8 @@ class TrackingCog(commands.Cog):
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
         await records.update_tracked_member(member)
+        # Leaving doesn't close their SOAP or NNID channel, so if it's still open they're a helpee again
+        await sync_helpee_role(member)
         # Leaving and rejoining doesn't get rid of a restriction
         active = await records.active_restriction(member.id)
         role = member.guild.get_role(RESTRICTED_ROLE_ID) if RESTRICTED_ROLE_ID else None
