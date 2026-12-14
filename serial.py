@@ -101,7 +101,7 @@ def read_serial(text: str) -> SerialInfo | None:
 
 
 def find_serial_embed():
-    """How to read the console's serial from GodMode9 (.findserial, and the serial box's "I typed it correctly")."""
+    """How to read the console's serial from GodMode9 (.findserial, and the serial box's "It's correct")."""
     embed = discord.Embed(
         title="📂 Finding Your Serial Number",
         description=(

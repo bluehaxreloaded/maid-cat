@@ -1215,7 +1215,7 @@ class SerialTypedCorrectlyView(discord.ui.View):
         super().__init__(timeout=600)
         self.serial = serial
 
-    @discord.ui.button(label="I'm sure I typed it correctly", style=discord.ButtonStyle.secondary, emoji="🔍")
+    @discord.ui.button(label="It's correct", style=discord.ButtonStyle.secondary, emoji="🔍")
     async def typed_correctly(self, button: discord.ui.Button, interaction: discord.Interaction):
         button.disabled = True
         await interaction.response.edit_message(view=self)
