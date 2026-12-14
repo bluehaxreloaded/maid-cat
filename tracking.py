@@ -76,6 +76,71 @@ def _ts(dt: datetime | None, style: str = "f") -> str:
     return f"<t:{int(dt.replace(tzinfo=timezone.utc).timestamp())}:{style}>"
 
 
+async def leaderboard_embed(bot, guild, period: str, author_id: int | None = None) -> discord.Embed:
+    """The Soaper leaderboard for a period in LEADERBOARD_PERIODS. Shows author_id's own spot if it's below the top.
+    Raises if the database can't be read."""
+    label, days = LEADERBOARD_PERIODS[period]
+    since = (records.now() - timedelta(days=days)) if days else datetime(2000, 1, 1)
+    rows = await db.fetchall(
+        """SELECT t.soaper_id, COUNT(*) AS soaps, SUM(t.outcome = 'lottery') AS lotteries,
+                  MAX(t.completed_at) AS last_at, s.is_soaper, s.username
+           FROM transfers t LEFT JOIN soapers s ON s.user_id = t.soaper_id
+           WHERE t.kind = 'SOAP' AND t.soaper_id IS NOT NULL AND t.soaper_id != %s AND t.completed_at >= %s
+           GROUP BY t.soaper_id, s.is_soaper, s.username
+           ORDER BY soaps DESC, last_at DESC""",
+        (bot.user.id, since),
+    )
+    totals = await db.fetchone(
+        """SELECT COUNT(*) AS soaps, SUM(soaper_id = %s) AS auto, SUM(outcome = 'lottery') AS lotteries
+           FROM transfers WHERE kind = 'SOAP' AND completed_at >= %s""",
+        (bot.user.id, since),
+    )
+
+    total_soaps = int(totals["soaps"] or 0) if totals else 0
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+    def line(rank: int, r: dict) -> str:
+        soaps, lotteries = int(r["soaps"] or 0), int(r["lotteries"] or 0)
+        bits = [f"**{soaps:,}** SOAP{'s' if soaps != 1 else ''}"]
+        if total_soaps and soaps:
+            share = soaps / total_soaps
+            bits.append("<1%" if share < 0.005 else f"{share:.0%}")
+        if lotteries:
+            bits.append(f"{lotteries} lotter{'ies' if lotteries != 1 else 'y'}")
+        # The live role is always current; the stored flag is only a fallback when they aren't in the server
+        member = guild.get_member(r["soaper_id"]) if guild else None
+        current = records.is_soaper(member) if member else bool(r["is_soaper"])
+        former = "" if current else " *(former)*"
+        name = member.name if member else (r["username"] or str(r["soaper_id"]))
+        name = discord.utils.escape_markdown(name)
+        return f"{medals.get(rank, f'**{rank}.**')} **{name}**{former} · " + " · ".join(bits)
+
+    lines = [line(i, r) for i, r in enumerate(rows[:LEADERBOARD_SIZE], 1)]
+    mine = author_id and next((i for i, r in enumerate(rows, 1) if r["soaper_id"] == author_id), None)
+    if mine and mine > LEADERBOARD_SIZE:
+        lines += ["...", line(mine, rows[mine - 1])]
+
+    embed = discord.Embed(
+        title=f"🏅 Soaper Leaderboard · {label}",
+        description="\n".join(lines) or "No SOAPs recorded in this period.",
+        color=discord.Color.gold(),
+    )
+    if total_soaps:
+        parts = [
+            f"{total_soaps:,} SOAP{'s' if total_soaps != 1 else ''}",
+            f"{len(rows)} Soaper{'s' if len(rows) != 1 else ''}",
+        ]
+        auto = int(totals["auto"] or 0)
+        if auto:
+            parts.append(f"{auto:,} auto-approved")
+        lotteries = int(totals["lotteries"] or 0)
+        if lotteries:
+            parts.append(f"{lotteries:,} lotter{'ies' if lotteries != 1 else 'y'} ({lotteries / total_soaps:.0%})")
+        footer = " · ".join(parts)
+        embed.set_footer(text=footer)
+    return embed
+
+
 class TrackingCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -725,70 +790,10 @@ class TrackingCog(commands.Cog):
                 f"`{period}` isn't a period. Use one of: {', '.join(f'`{p}`' for p in LEADERBOARD_PERIODS)}.",
                 ephemeral=True,
             )
-        label, days = LEADERBOARD_PERIODS[period]
-        since = (records.now() - timedelta(days=days)) if days else datetime(2000, 1, 1)
         try:
-            rows = await db.fetchall(
-                """SELECT t.soaper_id, COUNT(*) AS soaps, SUM(t.outcome = 'lottery') AS lotteries,
-                          MAX(t.completed_at) AS last_at, s.is_soaper, s.username
-                   FROM transfers t LEFT JOIN soapers s ON s.user_id = t.soaper_id
-                   WHERE t.kind = 'SOAP' AND t.soaper_id IS NOT NULL AND t.soaper_id != %s AND t.completed_at >= %s
-                   GROUP BY t.soaper_id, s.is_soaper, s.username
-                   ORDER BY soaps DESC, last_at DESC""",
-                (self.bot.user.id, since),
-            )
-            totals = await db.fetchone(
-                """SELECT COUNT(*) AS soaps, SUM(soaper_id = %s) AS auto, SUM(outcome = 'lottery') AS lotteries
-                   FROM transfers WHERE kind = 'SOAP' AND completed_at >= %s""",
-                (self.bot.user.id, since),
-            )
+            embed = await leaderboard_embed(self.bot, getattr(ctx, "guild", None), period, ctx.author.id)
         except Exception as e:
             return await ctx.respond(f"Could not read the database: {e}", ephemeral=True)
-
-        total_soaps = int(totals["soaps"] or 0) if totals else 0
-        medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-
-        def line(rank: int, r: dict) -> str:
-            soaps, lotteries = int(r["soaps"] or 0), int(r["lotteries"] or 0)
-            bits = [f"**{soaps:,}** SOAP{'s' if soaps != 1 else ''}"]
-            if total_soaps and soaps:
-                share = soaps / total_soaps
-                bits.append("<1%" if share < 0.005 else f"{share:.0%}")
-            if lotteries:
-                bits.append(f"{lotteries} lotter{'ies' if lotteries != 1 else 'y'}")
-            # The live role is always current; the stored flag is only a fallback when they aren't in the server
-            guild = getattr(ctx, "guild", None)
-            member = guild.get_member(r["soaper_id"]) if guild else None
-            current = records.is_soaper(member) if member else bool(r["is_soaper"])
-            former = "" if current else " *(former)*"
-            name = member.name if member else (r["username"] or str(r["soaper_id"]))
-            name = discord.utils.escape_markdown(name)
-            return f"{medals.get(rank, f'**{rank}.**')} **{name}**{former} · " + " · ".join(bits)
-
-        lines = [line(i, r) for i, r in enumerate(rows[:LEADERBOARD_SIZE], 1)]
-        author_id = ctx.author.id
-        mine = next((i for i, r in enumerate(rows, 1) if r["soaper_id"] == author_id), None)
-        if mine and mine > LEADERBOARD_SIZE:
-            lines += ["...", line(mine, rows[mine - 1])]
-
-        embed = discord.Embed(
-            title=f"🏅 Soaper Leaderboard · {label}",
-            description="\n".join(lines) or "No SOAPs recorded in this period.",
-            color=discord.Color.gold(),
-        )
-        if total_soaps:
-            parts = [
-                f"{total_soaps:,} SOAP{'s' if total_soaps != 1 else ''}",
-                f"{len(rows)} Soaper{'s' if len(rows) != 1 else ''}",
-            ]
-            auto = int(totals["auto"] or 0)
-            if auto:
-                parts.append(f"{auto:,} auto-approved")
-            lotteries = int(totals["lotteries"] or 0)
-            if lotteries:
-                parts.append(f"{lotteries:,} lotter{'ies' if lotteries != 1 else 'y'} ({lotteries / total_soaps:.0%})")
-            footer = " · ".join(parts)
-            embed.set_footer(text=footer)
         await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @command_with_perms(
