@@ -312,6 +312,8 @@ async def load(data: dict, guild=None, bot=None) -> dict:
     rows = []
     for sid in {t["soaper_id"] for t in transfers if t["soaper_id"]}:
         mem = member(sid)
+        if (bot and bot.user and sid == bot.user.id) or (mem and mem.bot):
+            continue  # SOAPs the bot approved by itself keep its ID, but the bot isn't a Soaper
         if mem:
             rows.append((sid, mem.name, mem.display_name, int(records.is_soaper(mem))))
         else:

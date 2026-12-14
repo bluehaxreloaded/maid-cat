@@ -225,7 +225,7 @@ async def record_transfer(
     by_bot = bool(soaper and soaper.bot)
     if soaper and not by_bot:
         await save_soaper(soaper, in_server=isinstance(soaper, discord.Member))
-    elif soaper_id:
+    elif soaper_id and not by_bot:
         await db.execute(
             "INSERT IGNORE INTO soapers (user_id, username) VALUES (%s, %s)", (soaper_id, f"unknown-{soaper_id}")
         )
