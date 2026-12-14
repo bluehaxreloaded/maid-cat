@@ -34,23 +34,23 @@ MAX_SLICES = 6  # a pie folds everything past this many into "Other"
 TOP_BARS = 10
 
 PERIODS = {
-    "week": ("the last 7 days", 7),
-    "month": ("the last 30 days", 30),
-    "year": ("the last 12 months", 365),
+    "week": ("last 7 days", 7),
+    "month": ("last 30 days", 30),
+    "year": ("last 12 months", 365),
     "all": ("all time", None),
 }
 CHARTS = {
     "summary": "Summary",
-    "activity": "SOAPs and NNID transfers over time",
-    "regions": "SOAPs by console region",
-    "models": "SOAPs by console model",
-    "methods": "How SOAPs were done",
-    "errors": "Most reported error codes",
-    "hours": "Busiest hours of the day (UTC)",
-    "soapers": "Most active Soapers",
-    "waits": "How long SOAPs take",
-    "donors": "System transfers by donor pool",
-    "returning": "New and returning helpees",
+    "activity": "SOAPs and NNIDs",
+    "regions": "SOAPs by region",
+    "models": "SOAPs by model",
+    "methods": "SOAP methods",
+    "errors": "Top error codes",
+    "hours": "Busiest hours (UTC)",
+    "soapers": "Top Soapers",
+    "waits": "SOAP wait times",
+    "donors": "Transfers by donor pool",
+    "returning": "New vs returning helpees",
 }
 
 
@@ -110,9 +110,9 @@ def activity_series(rows: list[dict], period: str, today: date) -> tuple[list[da
 
 MAX_WAIT = timedelta(days=14)  # longer than this is a channel that was reopened or left, not a wait
 WAIT_PARTS = (
-    ("total", "Channel open to SOAP done"),
-    ("helpee", "Helpee doing steps 1 and 2"),
-    ("soaper", "Waiting on a Soaper"),
+    ("total", "Total time"),
+    ("helpee", "Helpee steps"),
+    ("soaper", "Soaper wait"),
 )
 
 
@@ -147,12 +147,12 @@ def wait_series(rows: list[dict], period: str, today: date) -> tuple[list[date],
 
 def duration_text(minutes: float) -> str:
     if minutes < 60:
-        return f"{round(minutes)} min"
+        return f"{round(minutes)}m"
     hours = minutes / 60
-    return f"{hours:.1f} h" if hours < 48 else f"{hours / 24:.1f} days"
+    return f"{hours:.1f}h" if hours < 48 else f"{hours / 24:.1f}d"
 
 
-RETURN_GROUPS = ("First SOAP", "2nd or 3rd SOAP", "4th SOAP or more")
+RETURN_GROUPS = ("1st SOAP", "2nd or 3rd", "4th+")
 
 
 def returning_counts(history: list[dict], since: datetime | None) -> Counter:
@@ -276,7 +276,7 @@ def _end_labels(ax, labels: list[tuple], top: float):
 def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str, label: str) -> bytes:
     total_soap, total_nnid = sum(counts["SOAP"]), sum(counts["NNID"])
     unit = UNITS[period]
-    fig = _figure("SOAPs and NNID transfers", f"Per {unit}, {label}. The dashed end is this {unit} so far")
+    fig = _figure(CHARTS["activity"], f"Per {unit}, {label} (dashed = so far)")
     ax = _axes(fig, (0.07, 0.11, 0.78, 0.68))
     ax.yaxis.get_major_locator().set_params(integer=True)
     top = max(max(counts["SOAP"]), max(counts["NNID"]), 1) * 1.15
@@ -296,7 +296,7 @@ def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str
 
 def draw_waits(buckets: list[date], medians: dict[str, list[float]], period: str, label: str) -> bytes:
     unit = UNITS[period]
-    fig = _figure("How long SOAPs take", f"Median per {unit}, {label}. The dashed end is this {unit} so far")
+    fig = _figure(CHARTS["waits"], f"Median per {unit}, {label} (dashed = so far)")
     ax = _axes(fig, (0.07, 0.11, 0.70, 0.68))
     shown = [(i, key, name) for i, (key, name) in enumerate(WAIT_PARTS) if any(not math.isnan(v) for v in medians[key])]
     peak = max((v for _, key, _ in shown for v in medians[key] if not math.isnan(v)), default=1)
@@ -363,7 +363,7 @@ def draw_ranked(parts: list[tuple[str, int]], title: str, subtitle: str) -> byte
 
 
 def draw_hours(hours: list[int], subtitle: str) -> bytes:
-    fig = _figure("Busiest hours of the day (UTC)", subtitle)
+    fig = _figure(CHARTS["hours"], subtitle)
     ax = _axes(fig)
     ax.bar(range(24), hours, color=SERIES[0], width=0.78)
     ax.set_xticks(range(0, 24, 3), [f"{h:02d}:00" for h in range(0, 24, 3)])
@@ -418,19 +418,19 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         else:
             rows = await db.fetchall("SELECT code, known FROM error_reports WHERE reported_at >= %s", (since,))
         if not rows:
-            raise ValueError(f"No error codes were reported in {label}.")
+            raise ValueError(f"No errors reported ({label}).")
         counts = Counter(r["code"] for r in rows)
         unknown = {r["code"] for r in rows if not r["known"]}
         parts = []
         for code, n in counts.most_common(TOP_BARS):
             title = _error_title(code)
-            name = f"{code}  {title}" if title else f"{code}  (not in error_codes.json)" if code in unknown else code
+            name = f"{code}  {title}" if title else f"{code}  (not listed)" if code in unknown else code
             parts.append((name[:44], n))
-        png = await asyncio.to_thread(draw_ranked, parts, "Most reported error codes", f"Top {len(parts)}, {label}")
+        png = await asyncio.to_thread(draw_ranked, parts, CHARTS["errors"], f"Top {len(parts)}, {label}")
         new = len([c for c in counts if c in unknown])
-        summary = f"**{len(rows)}** error reports, **{len(counts)}** different codes"
+        summary = f"**{len(rows)}** error reports, **{len(counts)}** codes"
         if new:
-            summary += f", **{new}** not in `error_codes.json` yet"
+            summary += f", **{new}** not in `error_codes.json`"
         return Chart(png, summary)
 
     if chart == "waits":
@@ -439,17 +439,17 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         rows = await (db.fetchall(query) if since is None else db.fetchall(query + " AND completed_at >= %s", (since,)))
         rows = [r for r in rows if _wait_parts(r)]
         if not rows:
-            raise ValueError(f"No finished SOAP channels in {label} to time.")
+            raise ValueError(f"No finished SOAP channels to time ({label}).")
         buckets, medians = wait_series(rows, period, today)
         png = await asyncio.to_thread(draw_waits, buckets, medians, period, label)
         overall = {key: statistics.median(v) for key, _ in WAIT_PARTS
                    if (v := [p[key] for p in map(_wait_parts, rows) if key in p])}
-        summary = f"Median **{duration_text(overall['total'])}** from channel open to SOAP done, over {len(rows)} SOAPs"
+        summary = f"Median **{duration_text(overall['total'])}** open to done ({len(rows)} SOAPs)"
         if "soaper" in overall:
-            summary += (f"\n**{duration_text(overall['helpee'])}** of helpee steps, "
+            summary += (f"\n**{duration_text(overall['helpee'])}** helpee steps, "
                         f"**{duration_text(overall['soaper'])}** waiting on a Soaper")
         else:
-            summary += "\nThe helpee and Soaper split starts with channels opened after this update"
+            summary += "\nHelpee/Soaper split only tracks newer channels"
         return Chart(png, summary)
 
     if chart == "summary":
@@ -458,9 +458,9 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
     rows = await _transfers(since)
     soaps = [r for r in rows if r["kind"] == "SOAP"]
     nnids = len(rows) - len(soaps)
-    summary = f"**{len(soaps)}** SOAPs and **{nnids}** NNID transfers in {label}"
+    summary = f"**{len(soaps)}** SOAPs, **{nnids}** NNIDs ({label})"
     if not rows:
-        raise ValueError(f"No SOAPs or NNID transfers in {label}.")
+        raise ValueError(f"No SOAPs or NNIDs ({label}).")
 
     if chart == "activity":
         buckets, counts = activity_series(rows, period, today)
@@ -469,23 +469,23 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         what = "region" if chart == "regions" else "model"
         counts, unknown = serial_groups(rows, what)
         if not counts:
-            raise ValueError(f"None of the SOAPs in {label} have a serial to read the {what} from.")
-        sub = label + (f", {unknown} without a serial left out" if unknown else "")
+            raise ValueError(f"No SOAPs with a serial to check {what} ({label}).")
+        sub = label.capitalize() + (f" ({unknown} without a serial left out)" if unknown else "")
         png = await asyncio.to_thread(draw_pie, fold(counts), CHARTS[chart], sub)
     elif chart == "methods":
         counts = method_counts(rows)
         if not counts:
-            raise ValueError(f"No SOAPs in {label}.")
-        png = await asyncio.to_thread(draw_pie, fold(counts), CHARTS[chart], label)
+            raise ValueError(f"No SOAPs ({label}).")
+        png = await asyncio.to_thread(draw_pie, fold(counts), CHARTS[chart], label.capitalize())
     elif chart == "hours":
         hours = [0] * 24
         for r in soaps:
             hours[r["completed_at"].hour] += 1
-        png = await asyncio.to_thread(draw_hours, hours, f"SOAPs finished in each hour, {label}")
+        png = await asyncio.to_thread(draw_hours, hours, f"SOAPs per hour, {label}")
     elif chart == "soapers":
         counts = Counter(r["soaper_id"] for r in rows if r["soaper_id"])
         if not counts:
-            raise ValueError(f"No transfers in {label} have a Soaper recorded.")
+            raise ValueError(f"No transfers with a Soaper recorded ({label}).")
         names = {}
         found = await db.fetchall(
             f"SELECT user_id, username, display_name FROM soapers WHERE user_id IN ({', '.join(['%s'] * len(counts))})",
@@ -501,45 +501,45 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
                 member = guild.get_member(uid) if guild else None
                 name = member.display_name if member else names.get(uid, str(uid))
             parts.append((name[:30], n))
-        png = await asyncio.to_thread(draw_ranked, parts, "Most active Soapers", f"SOAPs and NNID transfers, {label}")
+        png = await asyncio.to_thread(draw_ranked, parts, CHARTS["soapers"], f"SOAPs and NNIDs, {label}")
     elif chart == "donors":
         donors = [r["donor"] for r in rows if r["donor"]]
         if not donors:
-            raise ValueError(f"No transfers in {label} have a donor recorded.")
+            raise ValueError(f"No transfers with a donor recorded ({label}).")
         pools = Counter(donor_pool(d) for d in donors)
         parts = [(name[:30], n) for name, n in pools.most_common(TOP_BARS)]
-        png = await asyncio.to_thread(draw_ranked, parts, CHARTS[chart], f"Donors grouped by name, {label}")
-        summary += (f"\n**{len(donors)}** system transfers used **{len(set(donors))}** different donors "
-                    f"from **{len(pools)}** pools")
+        png = await asyncio.to_thread(draw_ranked, parts, CHARTS[chart], f"Grouped by name, {label}")
+        summary += (f"\n**{len(donors)}** transfers used **{len(set(donors))}** donors "
+                    f"across **{len(pools)}** pools")
     elif chart == "returning":
         history = await db.fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
         counts = returning_counts(history, since)
         if not counts:
-            raise ValueError(f"No SOAPs in {label}.")
+            raise ValueError(f"No SOAPs ({label}).")
         parts = [(g, counts[g]) for g in RETURN_GROUPS if counts[g]]
-        png = await asyncio.to_thread(draw_pie, parts, CHARTS[chart], f"Which SOAP it was for the helpee, {label}")
+        png = await asyncio.to_thread(draw_pie, parts, CHARTS[chart], f"1st vs repeat SOAPs, {label}")
         people = len({r["user_id"] for r in soaps})
-        summary += f"\n**{people}** different helpees, **{counts[RETURN_GROUPS[0]]}** of them new"
+        summary += f"\n**{people}** helpees (**{counts[RETURN_GROUPS[0]]}** new)"
     else:
-        raise ValueError(f"There's no `{chart}` chart.")
+        raise ValueError(f"Unknown chart `{chart}`.")
     return Chart(png, summary)
 
 
 def change_text(now: int, before: int) -> str:
     """How a count moved against the period before, like "up 12%"."""
     if not before:
-        return "nothing the period before" if now else ""
+        return "none before" if now else ""
     change = (now - before) / before
     if abs(change) < 0.005:
-        return "same as the period before"
-    return f"{'up' if change > 0 else 'down'} {abs(change):.0%} on the period before"
+        return "same as before"
+    return f"{'up' if change > 0 else 'down'} {abs(change):.0%} vs before"
 
 
 async def build_summary(period: str, label: str, since: datetime | None, today: date, bot, guild) -> Chart:
     """The numbers at a glance, as embed fields instead of a chart."""
     rows = await _transfers(since)
     if not rows:
-        raise ValueError(f"No SOAPs or NNID transfers in {label}.")
+        raise ValueError(f"No SOAPs or NNIDs ({label}).")
     soaps = [r for r in rows if r["kind"] == "SOAP"]
     nnids = len(rows) - len(soaps)
     fields = []
@@ -554,7 +554,7 @@ async def build_summary(period: str, label: str, since: datetime | None, today: 
                     soap_line += f"\n-# {text}"
                 else:
                     nnid_line += f"\n-# {text}"
-    fields += [("SOAPs", soap_line), ("NNID transfers", nnid_line)]
+    fields += [("SOAPs", soap_line), ("NNIDs", nnid_line)]
 
     history = await db.fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
     new = returning_counts(history, since)[RETURN_GROUPS[0]]
@@ -564,7 +564,7 @@ async def build_summary(period: str, label: str, since: datetime | None, today: 
     channels = await (db.fetchall(query) if since is None else db.fetchall(query + " AND completed_at >= %s", (since,)))
     totals = [p["total"] for p in map(_wait_parts, channels) if "total" in p]
     if totals:
-        fields.append(("Median wait", f"**{duration_text(statistics.median(totals))}**\n-# channel open to SOAP done"))
+        fields.append(("Median wait", f"**{duration_text(statistics.median(totals))}**\n-# open to done"))
 
     if soaps:
         day, n = Counter(r["completed_at"].date() for r in soaps).most_common(1)[0]
@@ -590,8 +590,8 @@ async def build_summary(period: str, label: str, since: datetime | None, today: 
                     else db.fetchall("SELECT code FROM error_reports WHERE reported_at >= %s", (since,)))
     if errors:
         code, n = Counter(r["code"] for r in errors).most_common(1)[0]
-        fields.append(("Errors reported", f"**{len(errors)}**\n-# most often `{code}` ({n})"))
-    return Chart(None, f"The numbers for {label}", fields)
+        fields.append(("Errors", f"**{len(errors)}**\n-# top: `{code}` ({n})"))
+    return Chart(None, label.capitalize(), fields)
 
 
 def pick_chart_and_period(*words: str | None) -> tuple[str | None, str | None]:
@@ -613,21 +613,22 @@ class StatsCog(commands.Cog):
         min_role="Soaper",
         name="stats",
         aliases=["chart", "graph"],
-        help="Charts of SOAPs, NNID transfers and errors over a week, month, year or all time",
+        help="SOAP, NNID, and error stats over a week, month, year, or all time",
     )
     async def stats(
         self,
         ctx,
-        chart: BridgeOption(str, "What to chart", choices=list(CHARTS), required=False) = None,
+        chart: BridgeOption(str, "What to show", choices=list(CHARTS), required=False) = None,
         period: BridgeOption(str, "How far back", choices=list(PERIODS), required=False) = None,
     ):
         if not db.enabled():
-            return await ctx.respond("Stats need the database, which isn't set up.", ephemeral=True)
+            return await ctx.respond("No database set up for stats.", ephemeral=True)
         chart, period = pick_chart_and_period(chart, period)
         if chart is None:
             return await ctx.respond(
-                f"Charts: {', '.join(f'`{c}`' for c in CHARTS)}. Periods: {', '.join(f'`{p}`' for p in PERIODS)}. "
-                "For example `.stats regions year`.",
+                f"Charts: {', '.join(f'`{c}`' for c in CHARTS)}\n"
+                f"Periods: {', '.join(f'`{p}`' for p in PERIODS)}\n"
+                "Example: `.stats regions year`",
                 ephemeral=True,
             )
         if hasattr(ctx, "defer"):

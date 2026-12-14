@@ -83,9 +83,9 @@ def test_wait_series_takes_the_median_and_leaves_gaps():
 def test_duration_text():
     from stats import duration_text
 
-    assert duration_text(17.4) == "17 min"
-    assert duration_text(150) == "2.5 h"
-    assert duration_text(60 * 72) == "3.0 days"
+    assert duration_text(17.4) == "17m"
+    assert duration_text(150) == "2.5h"
+    assert duration_text(60 * 72) == "3.0d"
 
 
 def test_donor_pool():
@@ -106,15 +106,15 @@ def test_returning_counts_use_all_history():
 
     history = [soap(1, 1), soap(1, 2), soap(1, 3), soap(1, 10), soap(2, 11), soap(3, 2), soap(3, 12)]
     counts = returning_counts(history, datetime(2026, 12, 10))
-    assert counts == Counter({"4th SOAP or more": 1, "First SOAP": 1, "2nd or 3rd SOAP": 1})
+    assert counts == Counter({"4th+": 1, "1st SOAP": 1, "2nd or 3rd": 1})
     assert sum(returning_counts(history, None).values()) == 7
 
 
 def test_change_text():
     from stats import change_text
 
-    assert change_text(12, 10) == "up 20% on the period before"
-    assert change_text(5, 10) == "down 50% on the period before"
-    assert change_text(10, 10) == "same as the period before"
-    assert change_text(3, 0) == "nothing the period before"
+    assert change_text(12, 10) == "up 20% vs before"
+    assert change_text(5, 10) == "down 50% vs before"
+    assert change_text(10, 10) == "same as before"
+    assert change_text(3, 0) == "none before"
     assert change_text(0, 0) == ""
