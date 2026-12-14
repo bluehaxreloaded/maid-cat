@@ -6,12 +6,13 @@ import re
 import asyncio
 from datetime import datetime, timezone, timedelta
 from discord.ext import commands, tasks
+from discord.ext.bridge import BridgeOption
 import constants
 import db
 import records
 from status import database_down
 import eshop_maintenance
-from perms import _has_role_or_higher, can_use, command_with_perms
+from perms import _has_role_or_higher, can_use, command_with_perms, soap_channels_only
 from log import log_to_soaper_log
 from constants import (
     BOTS_ONLY_CHANNEL_ID,
@@ -2372,6 +2373,48 @@ class SOAPAutomationCog(commands.Cog):
         await ctx.respond("Restarting the channel setup here...", ephemeral=True)
         reset_case_setup(ctx.channel)
         await self.create_soap_interface(ctx.channel, member)
+
+    @command_with_perms(
+        min_role="Soaper",
+        name="reupload",
+        aliases=["newessential", "reessential", "askessential"],
+        help="Ask the helpee for a new essential.exefs, without restarting the channel",
+    )
+    @soap_channels_only()
+    async def reupload(
+        self,
+        ctx,
+        *,
+        reason: BridgeOption(str, "Why, shown to the helpee (e.g. it's from the wrong console)", required=False) = None,
+    ):
+        """Post a new upload button. The old file is wiped and any waiting soap-queue request is closed, so the old
+        upload can't be started by mistake. The new upload goes through the usual checks and posts a new request."""
+        channel = ctx.channel
+        uid = helpee_id(channel)
+        if uid is None:
+            await ctx.respond("This channel doesn't have a helpee.", ephemeral=True)
+            return
+        forget_essential(channel)
+        await close_queue_request(channel.guild, channel.id, f"New essential.exefs asked for by {ctx.author.display_name}")
+        await delete_awaiting_message(channel)
+        try:
+            await db.execute("DELETE FROM held_soaps WHERE channel_id = %s", (channel.id,))
+        except Exception:
+            pass  # only there during eShop maintenance
+        add_case_note(channel, f"{ctx.author.display_name} asked for a new essential.exefs" + (f": {safe_note_text(reason)}" if reason else ""))
+
+        embed = discord.Embed(
+            title="📁 Please Upload Your essential.exefs Again",
+            description=(
+                "We need a new copy of your `essential.exefs`."
+                + (f"\n\n**Why:** {reason}" if reason else "")
+                + "\n\nFollow the steps below, then press **Yes, upload my essential.exefs**."
+            ),
+            color=discord.Color.orange(),
+        )
+        if hasattr(ctx, "defer"):
+            await ctx.respond("Asked for a new essential.exefs.", ephemeral=True)
+        await channel.send(content=f"<@{uid}>", embeds=[embed, step2_embed()], view=EssentialUploadView())
 
     @commands.Cog.listener()
     async def on_ready(self):
