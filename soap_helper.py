@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 from discord.ext import commands
+import constants
 from perms import command_with_perms
 from helpee import add_case_note, safe_note_text
 from constants import (
@@ -54,6 +55,62 @@ def _format_steps(steps: list, level: int = 0) -> str:
             output.append(("  " * level) + str(stepNum) + ". " + step)
 
     return "\n".join(output)
+
+
+async def _request_soaper(interaction: discord.Interaction):
+    """Ping the Soapers because the helpee needs help the SOAP helper doesn't cover."""
+    embed = discord.Embed(
+        title="🆘 Assistance Requested",
+        description=(
+            f"{interaction.user.mention} has requested additional help. "
+            "Please wait for a Soaper to assist you."
+        ),
+        color=discord.Color.yellow(),
+    )
+    embed.set_footer(
+        text="Describe in detail what's happening and please include error codes if possible."
+    )
+    await interaction.response.send_message(
+        content=f"<@&{SOAPER_ROLE_ID}>",
+        embed=embed,
+        allowed_mentions=discord.AllowedMentions(roles=True),
+    )
+
+
+def _support_info_channel() -> str:
+    """#3ds-support-info as a link if its ID is in constants.py, otherwise as text."""
+    channel_id = getattr(constants, "SUPPORT_INFO_CHANNEL_ID", None)
+    return f"<#{channel_id}>" if channel_id else "#3ds-support-info"
+
+
+class NotListedView(discord.ui.View):
+    """Asked after "My option is not listed here": only SOAP-related questions get a Soaper ping."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def _disable(self, interaction: discord.Interaction):
+        for item in self.children:
+            item.disabled = True
+        await interaction.message.edit(view=self)
+
+    @discord.ui.button(label="Yes", style=discord.ButtonStyle.success, emoji="✅", custom_id="not_listed_yes")
+    async def yes_button(self, button: discord.ui.Button, interaction: discord.Interaction):
+        await _request_soaper(interaction)
+        await self._disable(interaction)
+
+    @discord.ui.button(label="No", style=discord.ButtonStyle.secondary, emoji="❌", custom_id="not_listed_no")
+    async def no_button(self, button: discord.ui.Button, interaction: discord.Interaction):
+        embed = discord.Embed(
+            title="🧭 We Can't Help With That Here",
+            description=(
+                "We only help with SOAP transfers, NNID transfers, the eShop and Pokémon Bank.\n\n"
+                f"For anything else, please look for help elsewhere. See {_support_info_channel()} for ideas."
+            ),
+            color=discord.Color.blue(),
+        )
+        await interaction.response.send_message(embed=embed)
+        await self._disable(interaction)
 
 
 class ErrorResolutionView(discord.ui.View):
@@ -874,24 +931,15 @@ class SoapHelperDropdown(discord.ui.Select):
             )
 
         elif value == "need_help":
-            soaper_ping = f"<@&{SOAPER_ROLE_ID}>"
             embed = discord.Embed(
-                title="🆘 Assistance Requested",
+                title="❔ Is It About a Transfer?",
                 description=(
-                    f"{interaction.user.mention} has requested additional help. "
-                    "Please wait for a Soaper to assist you."
+                    f"{interaction.user.mention}, is your question about a SOAP transfer, an NNID transfer, "
+                    "the eShop or Pokémon Bank?"
                 ),
                 color=discord.Color.yellow(),
             )
-            embed.set_footer(
-                text="Describe in detail what's happening and please include error codes if possible."
-            )
-            # Send with Soaper ping
-            await interaction.response.send_message(
-                content=soaper_ping,
-                embed=embed,
-                allowed_mentions=discord.AllowedMentions(roles=True),
-            )
+            await interaction.response.send_message(embed=embed, view=NotListedView())
             return
 
         # Send response
@@ -1012,6 +1060,7 @@ class SoapHelperCog(commands.Cog):
         self.bot.add_view(ErrorResolutionView())
         self.bot.add_view(EshopResolutionView())
         self.bot.add_view(IssueResolutionView())
+        self.bot.add_view(NotListedView())
 
 
 def setup(bot):

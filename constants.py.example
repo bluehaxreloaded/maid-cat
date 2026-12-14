@@ -30,6 +30,7 @@ ERROR_LOG_ID =  # channel that any error not dealt with gets logged to
 ARCHIVE_TRANSCRIPT_CHANNEL_ID =  # channel where HTML transcripts of archived channels are posted before they are deleted (optional, leave out to skip)
 REFERENCE_ARCHIVE_CHANNEL_ID =  # channel .referencearchive posts transcripts to (optional, leave out to turn it off)
 STAFF_ARCHIVE_CHANNEL_ID =  # channel .staffarchive posts transcripts to (optional, leave out to turn it off)
+SUPPORT_INFO_CHANNEL_ID = None # #3ds-support-info, linked when a helpee's question isn't about a transfer; leave unset to show the name as text
 SOAP_TRACKER_ID =  # voice channel that displays SOAP count
 NNID_TRACKER_ID =  # voice channel that displays NNID count
 SOAP_USABLE_IDS = [SOAP_CHANNEL_CATEGORY_ID, NNID_CHANNEL_CATEGORY_ID, MANUAL_SOAP_CATEGORY_ID, ] # where soap channel specific commands can be used
