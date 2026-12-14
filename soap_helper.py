@@ -99,7 +99,7 @@ class ErrorResolutionView(discord.ui.View):
             title="🔍 SOAP Helper",
             description=(
                 "Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** to request assistance from a Soaper."
+                "If you can't find what you're looking for, select **My option is not listed here** to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
         )
@@ -175,7 +175,7 @@ class EshopResolutionView(discord.ui.View):
             title="🔍 SOAP Helper",
             description=(
                 "Let's try again. Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** "
+                "If you can't find what you're looking for, select **My option is not listed here** "
                 "to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
@@ -243,7 +243,7 @@ class IssueResolutionView(discord.ui.View):
             title="🔍 SOAP Helper",
             description=(
                 "Let's try again. Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** "
+                "If you can't find what you're looking for, select **My option is not listed here** "
                 "to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
@@ -460,7 +460,7 @@ class AwaitingErrorCodeView(discord.ui.View):
 
         # Dynamically create buttons with context-encoded custom_ids
         enter_button = discord.ui.Button(
-            label="🔢 Enter Error Code",
+            label="🔢 Enter error code",
             style=discord.ButtonStyle.primary,
             custom_id=f"error_code_input_button:{ctx_suffix}",
         )
@@ -527,7 +527,7 @@ class AwaitingErrorCodeView(discord.ui.View):
             title="🔍 SOAP Helper",
             description=(
                 "Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** "
+                "If you can't find what you're looking for, select **My option is not listed here** "
                 "to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
@@ -552,7 +552,7 @@ class InvalidErrorCodeView(discord.ui.View):
 
         # Dynamically create buttons with context-encoded custom_ids
         reenter_button = discord.ui.Button(
-            label="🔢 Enter Error Code",
+            label="🔢 Enter error code",
             style=discord.ButtonStyle.primary,
             custom_id=f"invalid_error_reenter:{ctx_suffix}",
         )
@@ -620,7 +620,7 @@ class InvalidErrorCodeView(discord.ui.View):
             title="🔍 SOAP Helper",
             description=(
                 "Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** "
+                "If you can't find what you're looking for, select **My option is not listed here** "
                 "to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
@@ -699,13 +699,13 @@ class SoapHelperDropdown(discord.ui.Select):
                 value="another_soap",
             ),
             discord.SelectOption(
-                label="Will I ever need to redo a SOAP Transfer?",
+                label="Will I ever need to redo a SOAP transfer?",
                 description="When you might need another SOAP",
                 emoji="🔄",
                 value="redo_soap",
             ),
             discord.SelectOption(
-                label="My option is not listed here.",
+                label="My option is not listed here",
                 description="Request additional assistance from a Soaper",
                 emoji="🆘",
                 value="need_help",
@@ -752,7 +752,7 @@ class SoapHelperDropdown(discord.ui.Select):
                 title=f"{title_prefix}Awaiting Error Code",
                 description=(
                     f"{interaction.user.mention}, enter the code shown on your console in the form that just opened.\n"
-                    "If you closed it by accident, you can click **Enter Error Code** below to reopen it."
+                    "If you closed it by accident, you can click **Enter error code** below to reopen it."
                 ),
                 color=discord.Color.orange(),
             )
@@ -788,7 +788,7 @@ class SoapHelperDropdown(discord.ui.Select):
                     "Follow these instructions to find your console's serial number.\n\n"
                     "**To find your console's serial number:**\n"
                     "- Hold START while powering on your console. This will boot you into GodMode9.\n"
-                    "- Go to `[2:] SYSNAND TWLN` -> `sys` -> `log` -> `inspect.log`\n"
+                    "- Go to `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log`\n"
                     "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
                     "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file."
                 ),
@@ -829,8 +829,8 @@ class SoapHelperDropdown(discord.ui.Select):
                     "If you won the SOAP lottery (SOAP complete message was yellow), you can do a system "
                     "transfer *right away* - no waiting required.\n\n"
                     "**To perform a system transfer:**\n"
-                    "Use the System Transfer feature in System Settings -> Other Settings -> System Transfer. Make sure both consoles are "
-                    "charged and connected to WiFi."
+                    "Use the System Transfer feature in System Settings → Other Settings → System Transfer. Make sure both consoles are "
+                    "charged and connected to Wi-Fi."
                 ),
                 color=discord.Color.blue(),
             )
@@ -950,7 +950,7 @@ class SoapHelperCog(commands.Cog):
             title="🔍 SOAP Helper",
             description=(
                 "Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** to request assistance from a Soaper."
+                "If you can't find what you're looking for, select **My option is not listed here** to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
         )

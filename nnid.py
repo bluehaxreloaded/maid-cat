@@ -37,7 +37,7 @@ class NNIDCog(commands.Cog):  # NNID commands
             "2. Hold START while powering on the console. This should boot you into GodMode9.\n"
             "   - If you reach the Luma3DS chainloader, select GodMode9 to continue (the red text is the selected option)\n"
             "   - If you reach the HOME menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](https://3ds.hacks.guide/finalizing-setup)\n"
-            "3. Navigate to `[S:] SYSNAND Virtual` → `essential.exefs` → `Copy to 0:/gm9/out` (select `Overwrite file(s)` if prompted)\n"
+            "3. Navigate to `[S:] SYSNAND VIRTUAL` → `essential.exefs` → `Copy to 0:/gm9/out` (select `Overwrite file(s)` if prompted)\n"
             "4. Power off your console\n"
             "5. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
             "6. Navigate to `/gm9/out/`, where `essential.exefs` should be located\n"
@@ -48,7 +48,7 @@ class NNIDCog(commands.Cog):  # NNID commands
             "    - If you only have a NAND backup or an `OTP.bin`, let us know and we will give you further instructions.\n"
             "    - If you can't find an `essential.exefs`, NAND backup, or `OTP.bin`, we can't do the NNID transfer. Let us know if you need help looking.\n"
             "11. Rename the file to `SOURCE_essential.exefs` and upload it to this channel\n"
-            "12. Please wait for someone to assist you",
+            "12. Please wait for an NNIDer to help you",
             color=discord.Color.orange(),
         )
         # Send with mention

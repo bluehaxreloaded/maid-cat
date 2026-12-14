@@ -264,7 +264,7 @@ def serial_mismatch_embed() -> discord.Embed:
             "The serial number you provided does not match the serial number in your `essential.exefs` file. Please ensure you have entered the serial number correctly. If you're still having trouble, follow these instructions to find your console's serial number.\n"
             "To find your console's serial number:\n"
             "- Hold START while powering on your console. This will boot you into GodMode9.\n"
-            "- Go to `[2:] SYSNAND TWLN` -> `sys` -> `log` -> `inspect.log`\n"
+            "- Go to `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log`\n"
             "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
             "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file. "
             "You may also send us a picture if you're unsure."
@@ -818,7 +818,7 @@ class CompletionFollowUpView(discord.ui.View):
                 title="🔍 SOAP Helper",
                 description=(
                     "Select the issue you're having from the dropdown below.\n\n"
-                    "If you can't find what you're looking for, select **'My option is not listed here.'** "
+                    "If you can't find what you're looking for, select **My option is not listed here** "
                     "to request assistance from a Soaper."
                 ),
                 color=discord.Color.red(),
@@ -986,7 +986,7 @@ class SerialNumberModal(discord.ui.Modal):
                 "**To get your essential.exefs file:**\n"
                 "1. Ensure your SD card is in your console\n"
                 "2. Hold **START** while powering on → this will boot you into GodMode9\n"
-                "3. Navigate to `[S:] SYSNAND Virtual`\n"
+                "3. Navigate to `[S:] SYSNAND VIRTUAL`\n"
                 "4. Select `essential.exefs`\n"
                 "5. Select `Copy to 0:/gm9/out` (select Overwrite if prompted)\n"
                 "6. Power off your console\n"
@@ -1006,7 +1006,7 @@ class SerialNumberCheckView(discord.ui.View):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Yes, I have my serial number.",
+        label="Yes, I have my serial number",
         style=discord.ButtonStyle.success,
         emoji="🔢",
         custom_id="serial_yes",
@@ -1018,7 +1018,7 @@ class SerialNumberCheckView(discord.ui.View):
         await interaction.response.send_modal(modal)
 
     @discord.ui.button(
-        label="I need help.",
+        label="I need help",
         style=discord.ButtonStyle.red,
         emoji="❔",
         custom_id="serial_help",
@@ -1042,7 +1042,7 @@ class SerialNumberCheckView(discord.ui.View):
                 "Follow these instructions to find your console's serial number.\n\n"
                 "**To find your console's serial number:**\n"
                 "- Hold START while powering on your console. This will boot you into GodMode9.\n"
-                "- Go to `[2:] SYSNAND TWLN` -> `sys` -> `log` -> `inspect.log`\n"
+                "- Go to `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log`\n"
                 "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
                 "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file."
             ),
@@ -1266,7 +1266,7 @@ class EssentialUploadView(discord.ui.View):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Yes, upload my essential.exefs.",
+        label="Yes, upload my essential.exefs",
         style=discord.ButtonStyle.success,
         emoji="📁",
         custom_id="essential_upload",
@@ -1280,7 +1280,7 @@ class EssentialUploadView(discord.ui.View):
         await interaction.response.send_modal(modal)
 
     @discord.ui.button(
-        label="I need help.",
+        label="I need help",
         style=discord.ButtonStyle.red,
         emoji="❔",
         custom_id="essential_help",
@@ -1488,7 +1488,7 @@ class EshopVerificationView(discord.ui.View):
             title="🔍 SOAP Helper",
             description=(
                 "Select the issue you're having from the dropdown below.\n\n"
-                "If you can't find what you're looking for, select **'My option is not listed here.'** "
+                "If you can't find what you're looking for, select **My option is not listed here** "
                 "to request assistance from a Soaper."
             ),
             color=discord.Color.red(),
@@ -1948,7 +1948,7 @@ class SOAPAutomationCog(commands.Cog):
             )
             embed = discord.Embed(
                 title="🎉 SOAP Transfer Complete",
-                description="You won the Soap Lottery! Please follow these steps to check that everything is working:\n\n"
+                description="You won the SOAP lottery! Please follow these steps to check that everything is working:\n\n"
                 f"**1.** {boot_instruction}\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and ensure the desired country is selected.\n"

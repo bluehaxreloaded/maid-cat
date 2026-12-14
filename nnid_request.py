@@ -149,7 +149,7 @@ class BrokenConsoleCheckView(discord.ui.View):
                 "• You're transferring from a New 3DS/2DS to an Old 3DS/2DS\n\n"
                 "If your source console still works and you're not doing a New 3DS/2DS to Old 3DS/2DS transfer, you can perform a **system transfer** directly on your console to transfer your NNID. This is the official method and doesn't require our assistance.\n\n"
                 "**To perform a system transfer:**\n"
-                "1. Go to System Settings -> Other Settings on both consoles\n"
+                "1. Go to System Settings → Other Settings on both consoles\n"
                 "2. Select 'System Transfer'\n"
                 "3. Follow the on-screen instructions",
                 color=discord.Color.red(),
@@ -240,7 +240,7 @@ class BrokenReasonView(discord.ui.View):
                 color=discord.Color.red(),
             )
             embed.set_footer(
-                text="If you believe this is a mistake, please contact a Soaper or Staff Member."
+                text="Think this is a mistake? Please ask an NNIDer or Staff member."
             )
             await interaction.response.edit_message(embed=embed, view=None)
 

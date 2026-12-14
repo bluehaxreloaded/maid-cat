@@ -195,7 +195,7 @@ class _Summary:
 
     @staticmethod
     def _completion_label(m: discord.Message, e: discord.Embed, by_id: dict) -> str:
-        lottery = "Lottery" in (e.description or "")
+        lottery = "lottery" in (e.description or "").lower()
         who = None
         meta = getattr(m, "interaction_metadata", None)
         if meta and getattr(meta, "user", None):

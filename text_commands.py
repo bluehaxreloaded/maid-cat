@@ -210,7 +210,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         embed = discord.Embed(
             title="🎉 SOAP Transfer Complete",
             description=(
-                "You won the Soap Lottery! Please follow these steps to check that everything is working:\n\n"
+                "You won the SOAP lottery! Please follow these steps to check that everything is working:\n\n"
                 "**1.** Boot the console normally (with the SD inserted into the console)\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
                 "and ensure the desired country is selected.\n"
@@ -231,7 +231,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         min_role="Soaper",
         name="findserial",
         aliases=["serial", "serialmismatch"],
-        help="Explains how to find a serial number in GM9",
+        help="Explains how to find a serial number in GodMode9",
     )
     async def findserial(self, ctx):
         # Get the user from the channel's helpee or name for mention
@@ -251,7 +251,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 "Follow these instructions to find your console's serial number.\n\n"
                 "**To find your console's serial number:**\n"
                 "- Hold START while powering on your console. This will boot you into GodMode9.\n"
-                "- Go to `[2:] SYSNAND TWLN` -> `sys` -> `log` -> `inspect.log`\n"
+                "- Go to `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log`\n"
                 "- Select `Open in Textviewer` or `Open in Text Editor`.\n\n"
                 "The correct serial number (two or three-letter prefix followed by eight numbers) should be in the file. "
             ),
@@ -293,7 +293,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             ),
             color=discord.Color.orange(),
         )
-        embed.set_footer(text="Let a Soaper know if you're all set or if you have any questions.")
+        embed.set_footer(text="Let an NNIDer know if you're all set or if you have any questions.")
         if member_obj:
             await ctx.respond(content=member_obj.mention, embed=embed)
         else:
@@ -415,7 +415,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         embed = discord.Embed(
             title="🔢 Finding Your System Version",
             description=(
-                "**1.** From the HOME Menu, open **System Settings**.\n"
+                "**1.** From the HOME menu, open **System Settings**.\n"
                 "**2.** Your system version is shown in the bottom right of the top screen (for example, `Ver. 11.17.0-50U`).\n"
                 "**3.** Send us the full version, including the letter at the end."
             ),
@@ -462,7 +462,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
     async def cleaninty(self, ctx):
         embed = discord.Embed(
             title="🧼 SOAP Transfers Overview",
-            description="This article explains how SOAP Transfers work. Note: You do *not* need to set up Cleaninty yourself! Bluehax, Reloaded does SOAP Transfers for you, so head over to #request-soap to get started. But, if you'd like to learn more about how SOAP Transfers work reference this article:\n\n"
+            description="You do *not* need to set up cleaninty yourself! Bluehax, Reloaded does SOAP transfers for you, so head over to #request-soap to get started. If you'd like to learn how SOAP transfers work, read this article:\n\n"
             "[**Cleaninty Article**](<https://wiki.hacks.guide/wiki/3DS:Cleaninty>)",
             color=discord.Color.blue(),
         )
@@ -518,7 +518,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                     "**1.** Open FBI and navigate to `Remote Install` → `Scan QR Code`\n"
                     "**2.** Scan the QR code below with the camera and press A to install.\n"
                     "**3.** After it is installed, close FBI.\n"
-                    "**4.** Select Bluehax Transporter from the HOME Menu.\n"
+                    "**4.** Select Bluehax Transporter from the HOME menu.\n"
                     "**5.** Press A and type in the following Pair Code, then press OK.\n"
                     "- This is your Pair Code: **" + pair_code + "**\n"
                     "**6.** Let us know when it has been submitted and you have powered off your console."
@@ -586,7 +586,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
             description=(
                 "**Ideal donor consoles should:**\n"
                 "• Be in a state where they won't be used anymore (won't turn on, bad screens, bad RAM, etc.), or\n"
-                "• Have a bad WiFi card\n\n"
+                "• Have a bad Wi-Fi card\n\n"
                 "⚠️ **Note:** Connecting a console to the eShop while it is also being used as a donor is known to cause various issues.\n\n"
                 "**To donate a console for SOAPs, we need either:**\n"
                 "• `essential.exefs` + serial, or\n"
@@ -706,7 +706,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 "1. Delete (or backup to your PC and then delete) all copies of `essential.exefs` from the `/gm9/out` folder on your SD card\n"
                 "2. Insert the SD card back into the console.\n"
                 "3. Hold START while powering on your console. This will boot you into GodMode9.\n"
-                "4. Navigate to `[S:] SYSNAND VIRTUAL`, press A on `nand.bin` and select `NAND image options...` -> `Update embedded backup`\n"
+                "4. Navigate to `[S:] SYSNAND VIRTUAL`, press A on `nand.bin` and select `NAND image options...` → `Update embedded backup`\n"
                 "5. Then go back to `[S:] SYSNAND VIRTUAL`, press A on `essential.exefs` and select `Copy to 0:/gm9/out`\n"
                 "6. Power off your console\n"
                 "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
