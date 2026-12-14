@@ -12,6 +12,7 @@ import statistics
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import discord
 from discord.ext import commands
@@ -46,7 +47,7 @@ CHARTS = {
     "models": "SOAPs by model",
     "methods": "SOAP methods",
     "errors": "Top error codes",
-    "hours": "Busiest hours (UTC)",
+    "hours": "Busiest hours (Pacific time)",
     "soapers": "Top Soapers",
     "waits": "SOAP wait times",
     "donors": "Transfers by donor pool",
@@ -62,7 +63,7 @@ class Chart:
 
 
 def _since(period: str, today: date) -> datetime | None:
-    """Midnight UTC at the start of the period's first bucket, so the totals match what the chart plots."""
+    """Midnight Pacific time at the start of the period's first bucket, so the totals match what the chart plots."""
     if PERIODS[period][1] is None:
         return None
     first = _buckets(period, today, today)[0]
@@ -378,6 +379,27 @@ TRANSFER_COLUMNS = """t.kind, t.outcome, t.method, t.soaper_id, t.user_id, t.don
     COALESCE(NULLIF(t.serial, ''), NULLIF(c.serial, 'SKIP'), c.exefs_serial) AS serial"""
 
 
+# The database keeps times in UTC. Stats count days and hours in Pacific time, where the team is.
+TIMEZONE = ZoneInfo("America/Los_Angeles")
+
+
+def to_local(moment: datetime) -> datetime:
+    """A UTC time from the database, in Pacific time (both without a timezone attached, like the database's)."""
+    return moment.replace(tzinfo=timezone.utc).astimezone(TIMEZONE).replace(tzinfo=None)
+
+
+def to_utc(moment: datetime) -> datetime:
+    return moment.replace(tzinfo=TIMEZONE).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+async def _fetchall(sql: str, params=()) -> list[dict]:
+    """db.fetchall, with times in Pacific time: the times passed in are changed to UTC for the query, and the
+    times in the rows that come back are changed to Pacific time."""
+    params = tuple(to_utc(p) if isinstance(p, datetime) else p for p in params)
+    rows = await db.fetchall(sql, params)
+    return [{k: to_local(v) if isinstance(v, datetime) else v for k, v in row.items()} for row in rows]
+
+
 async def _transfers(since: datetime | None, until: datetime | None = None) -> list[dict]:
     """Transfers in the period. A transfer with no serial of its own (older imported ones) takes the one
     recorded for its channel, when there is one."""
@@ -388,7 +410,7 @@ async def _transfers(since: datetime | None, until: datetime | None = None) -> l
     if until is not None:
         where.append("t.completed_at < %s")
         params.append(until)
-    return await db.fetchall(
+    return await _fetchall(
         f"""SELECT {TRANSFER_COLUMNS} FROM transfers t LEFT JOIN channels c ON c.channel_id = t.channel_id
             {"WHERE " + " AND ".join(where) if where else ""}""",
         tuple(params),
@@ -409,14 +431,14 @@ def _error_title(code: str) -> str | None:
 async def build_chart(chart: str, period: str, bot, guild) -> Chart:
     """Read the numbers and draw one chart. Raises ValueError with a message when there's nothing to draw."""
     label = PERIODS[period][0]
-    today = records.now().date()
+    today = to_local(records.now()).date()
     since = _since(period, today)
 
     if chart == "errors":
         if since is None:
-            rows = await db.fetchall("SELECT code, known FROM error_reports")
+            rows = await _fetchall("SELECT code, known FROM error_reports")
         else:
-            rows = await db.fetchall("SELECT code, known FROM error_reports WHERE reported_at >= %s", (since,))
+            rows = await _fetchall("SELECT code, known FROM error_reports WHERE reported_at >= %s", (since,))
         if not rows:
             raise ValueError(f"No errors reported ({label}).")
         counts = Counter(r["code"] for r in rows)
@@ -436,7 +458,7 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
     if chart == "waits":
         query = """SELECT created_at, essential_uploaded_at, completed_at FROM channels
                    WHERE kind = 'SOAP' AND completed_at IS NOT NULL"""
-        rows = await (db.fetchall(query) if since is None else db.fetchall(query + " AND completed_at >= %s", (since,)))
+        rows = await (_fetchall(query) if since is None else _fetchall(query + " AND completed_at >= %s", (since,)))
         rows = [r for r in rows if _wait_parts(r)]
         if not rows:
             raise ValueError(f"No finished SOAP channels to time ({label}).")
@@ -487,7 +509,7 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         if not counts:
             raise ValueError(f"No transfers with a Soaper recorded ({label}).")
         names = {}
-        found = await db.fetchall(
+        found = await _fetchall(
             f"SELECT user_id, username, display_name FROM soapers WHERE user_id IN ({', '.join(['%s'] * len(counts))})",
             tuple(counts),
         )
@@ -512,7 +534,7 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         summary += (f"\n**{len(donors)}** transfers used **{len(set(donors))}** donors "
                     f"across **{len(pools)}** pools")
     elif chart == "returning":
-        history = await db.fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
+        history = await _fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
         counts = returning_counts(history, since)
         if not counts:
             raise ValueError(f"No SOAPs ({label}).")
@@ -556,19 +578,19 @@ async def build_summary(period: str, label: str, since: datetime | None, today: 
                     nnid_line += f"\n-# {text}"
     fields += [("SOAPs", soap_line), ("NNIDs", nnid_line)]
 
-    history = await db.fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
+    history = await _fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
     new = returning_counts(history, since)[RETURN_GROUPS[0]]
     fields.append(("Helpees", f"**{len({r['user_id'] for r in soaps})}**\n-# {new} new"))
 
     query = "SELECT created_at, essential_uploaded_at, completed_at FROM channels WHERE kind = 'SOAP' AND completed_at IS NOT NULL"
-    channels = await (db.fetchall(query) if since is None else db.fetchall(query + " AND completed_at >= %s", (since,)))
+    channels = await (_fetchall(query) if since is None else _fetchall(query + " AND completed_at >= %s", (since,)))
     totals = [p["total"] for p in map(_wait_parts, channels) if "total" in p]
     if totals:
         fields.append(("Median wait", f"**{duration_text(statistics.median(totals))}**\n-# open to done"))
 
     if soaps:
         day, n = Counter(r["completed_at"].date() for r in soaps).most_common(1)[0]
-        fields.append(("Busiest day", f"**{n}** SOAPs\n-# <t:{int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp())}:D>"))
+        fields.append(("Busiest day", f"**{n}** SOAPs\n-# {day:%a %b} {day.day}" + (f", {day.year}" if day.year != today.year else "")))
         regions, _ = serial_groups(rows, "region")
         if regions:
             region, n = regions.most_common(1)[0]
@@ -586,8 +608,8 @@ async def build_summary(period: str, label: str, since: datetime | None, today: 
     if auto:
         fields.append(("Auto-approved", f"**{auto}**\n-# {auto / max(len(soaps), 1):.0%} of SOAPs"))
 
-    errors = await (db.fetchall("SELECT code FROM error_reports") if since is None
-                    else db.fetchall("SELECT code FROM error_reports WHERE reported_at >= %s", (since,)))
+    errors = await (_fetchall("SELECT code FROM error_reports") if since is None
+                    else _fetchall("SELECT code FROM error_reports WHERE reported_at >= %s", (since,)))
     if errors:
         code, n = Counter(r["code"] for r in errors).most_common(1)[0]
         fields.append(("Errors", f"**{len(errors)}**\n-# top: `{code}` ({n})"))

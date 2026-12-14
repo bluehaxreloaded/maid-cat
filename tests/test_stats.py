@@ -118,3 +118,12 @@ def test_change_text():
     assert change_text(10, 10) == "same as before"
     assert change_text(3, 0) == "none before"
     assert change_text(0, 0) == ""
+
+
+def test_times_are_shown_in_pacific_time():
+    from stats import to_local, to_utc
+
+    # Winter is 8 hours behind UTC, summer 7
+    assert to_local(datetime(2026, 12, 14, 7, 30)) == datetime(2026, 12, 13, 23, 30)
+    assert to_local(datetime(2026, 7, 1, 7, 30)) == datetime(2026, 7, 1, 0, 30)
+    assert to_utc(datetime(2026, 12, 14, 0, 0)) == datetime(2026, 12, 14, 8, 0)
