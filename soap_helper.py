@@ -311,7 +311,21 @@ class IssueResolutionView(discord.ui.View):
 
 
 SOAP_DONE_TITLE = "🎉 SOAP Transfer Complete"
-RERUN_ERROR_CODES = {"007-2001"}  # after a finished SOAP this usually means it has to be run again
+# Errors that a Soaper fixes when they come after a finished SOAP: (title, why, case note)
+AFTER_SOAP_ERRORS = {
+    "007-2001": (
+        "🔁 {code} After Your SOAP",
+        "This usually happens when the eShop is opened before the region settings are changed. "
+        "A Soaper will need to run your SOAP again.",
+        "Got {code} after the SOAP was completed",
+    ),
+    "022-2511": (
+        "🆔 {code} After Your SOAP",
+        "Some consoles ask for a system update when an NNID from another region is linked to them. "
+        "A Soaper will check this with you.",
+        "Got {code} after the SOAP was completed (check for an NNID from another region)",
+    ),
+}
 
 
 async def _soap_done(channel) -> bool:
@@ -325,16 +339,13 @@ async def _soap_done(channel) -> bool:
     return False
 
 
-async def _send_rerun_needed(interaction: discord.Interaction, error_code: str, target_message=None):
-    """The helpee got an error after their SOAP that a Soaper fixes by running the SOAP again."""
-    add_case_note(interaction.channel, f"Got {error_code} after the SOAP was completed")
+async def _send_after_soap_error(interaction: discord.Interaction, error_code: str, target_message=None):
+    """The helpee got an error after their SOAP that a Soaper has to fix, so ping one."""
+    title, why, note = AFTER_SOAP_ERRORS[error_code]
+    add_case_note(interaction.channel, note.format(code=error_code))
     embed = discord.Embed(
-        title=f"🔁 {error_code} After Your SOAP",
-        description=(
-            "This usually happens when the eShop is opened before the region settings are changed. "
-            "A Soaper will need to run your SOAP again.\n\n"
-            "Please wait here for a Soaper."
-        ),
+        title=title.format(code=error_code),
+        description=f"{why}\n\nPlease wait here for a Soaper.",
         color=discord.Color.yellow(),
     )
     await interaction.response.send_message(
@@ -433,8 +444,8 @@ class ErrorCodeModal(discord.ui.Modal):
         # Load error definition from database
         error_info = _load_error_info(error_code)
 
-        if error_code in RERUN_ERROR_CODES and await _soap_done(interaction.channel):
-            await _send_rerun_needed(interaction, error_code, getattr(self, "target_message", None))
+        if error_code in AFTER_SOAP_ERRORS and await _soap_done(interaction.channel):
+            await _send_after_soap_error(interaction, error_code, getattr(self, "target_message", None))
             return
 
         if error_info:
