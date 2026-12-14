@@ -15,16 +15,24 @@ def _visible(ctx, command) -> bool:
 class HelpView(discord.ui.View):
     """Paginated help view using buttons."""
 
-    def __init__(self, pages: list[discord.Embed]):
+    def __init__(self, pages: list[discord.Embed], author_id: int | None = None):
         # Keep help buttons active for 2 hours
         super().__init__(timeout=7200)
         self.pages = pages
         self.index = 0
+        # The pages only list what the person who asked can use, so only they can page through them
+        self.author_id = author_id
         # Disable buttons up-front if only one page
         if len(self.pages) <= 1:
             for item in self.children:
                 if isinstance(item, discord.ui.Button):
                     item.disabled = True
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if self.author_id is None or interaction.user.id == self.author_id:
+            return True
+        await interaction.response.send_message("Run `.help` yourself to see the commands you can use.", ephemeral=True)
+        return False
 
     @property
     def current_page(self) -> discord.Embed:
@@ -122,7 +130,7 @@ class HelpCog(commands.Cog):
                 )
             )
 
-        view = HelpView(pages)
+        view = HelpView(pages, author_id=getattr(getattr(ctx, "author", None), "id", None))
         # Bridge contexts support respond() for both prefix and slash
         await ctx.respond(embed=pages[0], view=view)
 
