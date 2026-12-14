@@ -912,6 +912,8 @@ class SerialNumberModal(discord.ui.Modal):
         serial = info.serial
         if info.unusual:
             add_case_note(interaction.channel, f"Serial number has an unusual region code: `{info.region_code}`")
+        elif not info.known_region_code:
+            add_case_note(interaction.channel, f"Serial number has a region code we don't know: `{info.region_code}`")
 
         await interaction.response.defer()
         # The file from the mismatched upload; if it's gone (e.g. after a restart) they'll be asked for it again
