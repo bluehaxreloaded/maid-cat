@@ -6,6 +6,8 @@ stalls while one renders. Colours are a colourblind-checked palette on Discord's
 
 import asyncio
 import io
+import math
+import statistics
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -44,6 +46,7 @@ CHARTS = {
     "errors": "Most reported error codes",
     "hours": "Busiest hours of the day (UTC)",
     "soapers": "Most active Soapers",
+    "waits": "How long SOAPs take",
 }
 
 
@@ -98,6 +101,50 @@ def activity_series(rows: list[dict], period: str, today: date) -> tuple[list[da
         if i is not None:
             counts[r["kind"]][i] += 1
     return buckets, counts
+
+
+MAX_WAIT = timedelta(days=14)  # longer than this is a channel that was reopened or left, not a wait
+WAIT_PARTS = (
+    ("total", "Channel open to SOAP done"),
+    ("helpee", "Helpee doing steps 1 and 2"),
+    ("soaper", "Waiting on a Soaper"),
+)
+
+
+def _wait_parts(row: dict) -> dict[str, float]:
+    """How many minutes each part of one SOAP took. The split needs essential_uploaded_at, which older
+    channels don't have, so those only have a total."""
+    opened, uploaded, done = row["created_at"], row["essential_uploaded_at"], row["completed_at"]
+    parts = {}
+    if opened and done and timedelta(0) <= done - opened <= MAX_WAIT:
+        parts["total"] = (done - opened).total_seconds() / 60
+        if uploaded and opened <= uploaded <= done:
+            parts["helpee"] = (uploaded - opened).total_seconds() / 60
+            parts["soaper"] = (done - uploaded).total_seconds() / 60
+    return parts
+
+
+def wait_series(rows: list[dict], period: str, today: date) -> tuple[list[date], dict[str, list[float]]]:
+    """The median minutes of each part of a SOAP per bucket, NaN where a bucket has none."""
+    first = min((r["completed_at"].date() for r in rows), default=today)
+    buckets = _buckets(period, first, today)
+    index = {b: i for i, b in enumerate(buckets)}
+    samples = {key: [[] for _ in buckets] for key, _ in WAIT_PARTS}
+    for r in rows:
+        i = index.get(_bucket_of(period, r["completed_at"].date()))
+        if i is None:
+            continue
+        for key, minutes in _wait_parts(r).items():
+            samples[key][i].append(minutes)
+    medians = {key: [statistics.median(v) if v else math.nan for v in lists] for key, lists in samples.items()}
+    return buckets, medians
+
+
+def duration_text(minutes: float) -> str:
+    if minutes < 60:
+        return f"{round(minutes)} min"
+    hours = minutes / 60
+    return f"{hours:.1f} h" if hours < 48 else f"{hours / 24:.1f} days"
 
 
 def fold(counter: Counter, keep: int = MAX_SLICES) -> list[tuple[str, int]]:
@@ -186,6 +233,20 @@ def _date_axis(ax):
 UNITS = {"week": "day", "month": "day", "year": "week", "all": "month"}
 
 
+def _end_labels(ax, labels: list[tuple], top: float):
+    """Name each line just right of its last point, as (x, y, text, y before that), so colour is never the
+    only way to tell lines apart. Labels closer than a set share of the height are spread upwards so none
+    overlap; lines ending level are ordered by where they were just before, so each label stays by its line."""
+    from matplotlib.transforms import ScaledTranslation
+
+    right = ax.transData + ScaledTranslation(8 / 72, 0, ax.figure.dpi_scale_trans)
+    gap = top * 0.07
+    placed = None
+    for x, y, text, _ in sorted(labels, key=lambda label: (label[1], label[3])):
+        placed = y if placed is None else max(y, placed + gap)
+        ax.text(x, placed, text, transform=right, color=TEXT, fontsize=10, va="center", clip_on=False)
+
+
 def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str, label: str) -> bytes:
     total_soap, total_nnid = sum(counts["SOAP"]), sum(counts["NNID"])
     unit = UNITS[period]
@@ -194,21 +255,39 @@ def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str
     ax.yaxis.get_major_locator().set_params(integer=True)
     top = max(max(counts["SOAP"]), max(counts["NNID"]), 1) * 1.15
     # A kind with nothing in the period isn't drawn; the summary above the chart still says 0
-    lines = [(i, kind, name, total) for i, (kind, name, total) in
-             enumerate((("SOAP", "SOAPs", total_soap), ("NNID", "NNIDs", total_nnid))) if total]
-    ends = [counts[kind][-1] for _, kind, _, _ in lines]
-    # Two end labels closer than this share of the height would overlap, so they're pushed apart
-    apart = len(ends) == 2 and abs(ends[0] - ends[1]) < top * 0.07
-    for n, (i, kind, name, total) in enumerate(lines):
-        values = counts[kind]
-        _plot_line(ax, buckets, values, SERIES[i])
-        # Named at the end of the line, so colour is never the only way to tell them apart
-        # The higher end goes up and the lower one down; on a tie, SOAPs go up
-        higher = values[-1] > ends[1 - n] or (values[-1] == ends[1 - n] and n == 0) if apart else False
-        nudge = (7 if higher else -7) if apart else 0
-        ax.annotate(f"{name} ({total})", (buckets[-1], values[-1]), xytext=(8, nudge), textcoords="offset points",
-                    color=TEXT, fontsize=10, va="center", annotation_clip=False)
+    labels = []
+    for i, (kind, name, total) in enumerate((("SOAP", "SOAPs", total_soap), ("NNID", "NNIDs", total_nnid))):
+        if total:
+            _plot_line(ax, buckets, counts[kind], SERIES[i])
+            values = counts[kind]
+            labels.append((buckets[-1], values[-1], f"{name} ({total})", values[-2] if len(values) > 1 else 0))
+    _end_labels(ax, labels, top)
+    ax.set_xlim(buckets[0], buckets[-1])
     ax.set_ylim(bottom=0, top=top)
+    _date_axis(ax)
+    return _png(fig)
+
+
+def draw_waits(buckets: list[date], medians: dict[str, list[float]], period: str, label: str) -> bytes:
+    unit = UNITS[period]
+    fig = _figure("How long SOAPs take", f"Median per {unit}, {label}. The dashed end is this {unit} so far")
+    ax = _axes(fig, (0.07, 0.11, 0.70, 0.68))
+    shown = [(i, key, name) for i, (key, name) in enumerate(WAIT_PARTS) if any(not math.isnan(v) for v in medians[key])]
+    peak = max((v for _, key, _ in shown for v in medians[key] if not math.isnan(v)), default=1)
+    hours = peak >= 120  # minutes until the numbers get big, then hours
+    scale = 60 if hours else 1
+    labels = []
+    for i, key, name in shown:
+        values = [v / scale for v in medians[key]]
+        _plot_line(ax, buckets, values, SERIES[i])
+        # Named at its last real point, which isn't the period's end when recent buckets are empty
+        real = [j for j in range(len(values)) if not math.isnan(values[j])]
+        before = values[real[-2]] if len(real) > 1 else 0
+        labels.append((buckets[real[-1]], values[real[-1]], name, before))
+    _end_labels(ax, labels, peak / scale * 1.15)
+    ax.set_xlim(buckets[0], buckets[-1])
+    ax.set_ylabel("hours" if hours else "minutes", color=TEXT_SOFT, fontsize=9.5)
+    ax.set_ylim(bottom=0, top=peak / scale * 1.15)
     _date_axis(ax)
     return _png(fig)
 
@@ -326,6 +405,25 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         summary = f"**{len(rows)}** error reports, **{len(counts)}** different codes"
         if new:
             summary += f", **{new}** not in `error_codes.json` yet"
+        return Chart(png, summary)
+
+    if chart == "waits":
+        query = """SELECT created_at, essential_uploaded_at, completed_at FROM channels
+                   WHERE kind = 'SOAP' AND completed_at IS NOT NULL"""
+        rows = await (db.fetchall(query) if since is None else db.fetchall(query + " AND completed_at >= %s", (since,)))
+        rows = [r for r in rows if _wait_parts(r)]
+        if not rows:
+            raise ValueError(f"No finished SOAP channels in {label} to time.")
+        buckets, medians = wait_series(rows, period, today)
+        png = await asyncio.to_thread(draw_waits, buckets, medians, period, label)
+        overall = {key: statistics.median(v) for key, _ in WAIT_PARTS
+                   if (v := [p[key] for p in map(_wait_parts, rows) if key in p])}
+        summary = f"Median **{duration_text(overall['total'])}** from channel open to SOAP done, over {len(rows)} SOAPs"
+        if "soaper" in overall:
+            summary += (f"\n**{duration_text(overall['helpee'])}** of helpee steps, "
+                        f"**{duration_text(overall['soaper'])}** waiting on a Soaper")
+        else:
+            summary += "\nThe helpee and Soaper split starts with channels opened after this update"
         return Chart(png, summary)
 
     rows = await _transfers(since)

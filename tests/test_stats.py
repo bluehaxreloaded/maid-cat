@@ -1,7 +1,7 @@
 """The numbers behind .stats charts (drawing itself is checked by eye)."""
 
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from stats import activity_series, fold, method_counts, pick_chart_and_period, serial_groups
 
@@ -50,3 +50,39 @@ def test_chart_and_period_in_either_order():
     assert pick_chart_and_period("year", None) == ("activity", "year")
     assert pick_chart_and_period("year", "Regions") == ("regions", "year")
     assert pick_chart_and_period("pies", None) == (None, None)
+
+
+def test_wait_parts():
+    from stats import _wait_parts
+
+    opened = datetime(2026, 12, 10, 12, 0)
+    assert _wait_parts({"created_at": opened, "essential_uploaded_at": datetime(2026, 12, 10, 12, 10),
+                        "completed_at": datetime(2026, 12, 10, 12, 25)}) == {"total": 25, "helpee": 10, "soaper": 15}
+    # Older channels have no upload time, so only the total
+    assert _wait_parts({"created_at": opened, "essential_uploaded_at": None,
+                        "completed_at": datetime(2026, 12, 10, 12, 30)}) == {"total": 30}
+    # A channel reopened weeks later isn't a wait
+    assert _wait_parts({"created_at": opened, "essential_uploaded_at": None,
+                        "completed_at": datetime(2027, 1, 30)}) == {}
+
+
+def test_wait_series_takes_the_median_and_leaves_gaps():
+    import math
+    from stats import wait_series
+
+    def row(day, minutes):
+        opened = datetime(2026, 12, day, 12)
+        return {"created_at": opened, "essential_uploaded_at": None,
+                "completed_at": opened + timedelta(minutes=minutes)}
+
+    buckets, medians = wait_series([row(14, 10), row(14, 30), row(14, 200), row(12, 5)], "week", date(2026, 12, 14))
+    assert medians["total"][-1] == 30 and medians["total"][-3] == 5
+    assert math.isnan(medians["total"][0]) and all(math.isnan(v) for v in medians["helpee"])
+
+
+def test_duration_text():
+    from stats import duration_text
+
+    assert duration_text(17.4) == "17 min"
+    assert duration_text(150) == "2.5 h"
+    assert duration_text(60 * 72) == "3.0 days"
