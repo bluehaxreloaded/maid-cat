@@ -96,3 +96,15 @@ def test_donor_pool():
     assert donor_pool("ruegore-24") == "ruegore"
     assert donor_pool("spare") == "spare"
     assert donor_pool("42") == "42"
+
+
+def test_returning_counts_use_all_history():
+    from stats import returning_counts
+
+    def soap(user, day):
+        return {"user_id": user, "completed_at": datetime(2026, 12, day)}
+
+    history = [soap(1, 1), soap(1, 2), soap(1, 3), soap(1, 10), soap(2, 11), soap(3, 2), soap(3, 12)]
+    counts = returning_counts(history, datetime(2026, 12, 10))
+    assert counts == Counter({"4th SOAP or more": 1, "First SOAP": 1, "2nd or 3rd SOAP": 1})
+    assert sum(returning_counts(history, None).values()) == 7

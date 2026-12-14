@@ -49,6 +49,7 @@ CHARTS = {
     "soapers": "Most active Soapers",
     "waits": "How long SOAPs take",
     "donors": "System transfers by donor pool",
+    "returning": "New and returning helpees",
 }
 
 
@@ -147,6 +148,22 @@ def duration_text(minutes: float) -> str:
         return f"{round(minutes)} min"
     hours = minutes / 60
     return f"{hours:.1f} h" if hours < 48 else f"{hours / 24:.1f} days"
+
+
+RETURN_GROUPS = ("First SOAP", "2nd or 3rd SOAP", "4th SOAP or more")
+
+
+def returning_counts(history: list[dict], since: datetime | None) -> Counter:
+    """How many SOAPs in the period were each helpee's first, 2nd or 3rd, or 4th or later, counting every
+    SOAP they've ever had. history is every SOAP's user_id and completed_at."""
+    seen = Counter()
+    counts = Counter()
+    for r in sorted(history, key=lambda r: r["completed_at"]):
+        seen[r["user_id"]] += 1
+        if since is None or r["completed_at"] >= since:
+            n = seen[r["user_id"]]
+            counts[RETURN_GROUPS[0] if n == 1 else RETURN_GROUPS[1] if n <= 3 else RETURN_GROUPS[2]] += 1
+    return counts
 
 
 def donor_pool(donor: str) -> str:
@@ -489,6 +506,15 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
         png = await asyncio.to_thread(draw_ranked, parts, CHARTS[chart], f"Donors grouped by name, {label}")
         summary += (f"\n**{len(donors)}** system transfers used **{len(set(donors))}** different donors "
                     f"from **{len(pools)}** pools")
+    elif chart == "returning":
+        history = await db.fetchall("SELECT user_id, completed_at FROM transfers WHERE kind = 'SOAP'")
+        counts = returning_counts(history, since)
+        if not counts:
+            raise ValueError(f"No SOAPs in {label}.")
+        parts = [(g, counts[g]) for g in RETURN_GROUPS if counts[g]]
+        png = await asyncio.to_thread(draw_pie, parts, CHARTS[chart], f"Which SOAP it was for the helpee, {label}")
+        people = len({r["user_id"] for r in soaps})
+        summary += f"\n**{people}** different helpees, **{counts[RETURN_GROUPS[0]]}** of them new"
     else:
         raise ValueError(f"There's no `{chart}` chart.")
     return Chart(png, summary)
