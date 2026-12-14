@@ -1,0 +1,52 @@
+"""The numbers behind .stats charts (drawing itself is checked by eye)."""
+
+from collections import Counter
+from datetime import date, datetime
+
+from stats import activity_series, fold, method_counts, pick_chart_and_period, serial_groups
+
+
+def _row(kind="SOAP", at=datetime(2026, 12, 10, 12), serial=None, outcome="transfer", method="automatic"):
+    return {"kind": kind, "completed_at": at, "serial": serial, "outcome": outcome, "method": method}
+
+
+def test_week_has_a_point_for_every_day_even_empty_ones():
+    rows = [_row(at=datetime(2026, 12, 14, 3)), _row(kind="NNID", at=datetime(2026, 12, 9))]
+    buckets, counts = activity_series(rows, "week", date(2026, 12, 14))
+    assert buckets[0] == date(2026, 12, 8) and buckets[-1] == date(2026, 12, 14) and len(buckets) == 7
+    assert counts["SOAP"] == [0, 0, 0, 0, 0, 0, 1]
+    assert counts["NNID"] == [0, 1, 0, 0, 0, 0, 0]
+
+
+def test_year_is_weekly_and_all_time_is_monthly():
+    buckets, _ = activity_series([], "year", date(2026, 12, 14))
+    assert all(b.weekday() == 0 for b in buckets) and buckets[-1] == date(2026, 12, 14)
+    buckets, counts = activity_series([_row(at=datetime(2026, 10, 3))], "all", date(2026, 12, 14))
+    assert buckets == [date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1)]
+    assert counts["SOAP"] == [1, 0, 0]
+
+
+def test_fold_keeps_the_biggest_and_adds_up_the_rest():
+    counts = Counter({"a": 10, "b": 8, "c": 6, "d": 4, "e": 3, "f": 2, "g": 1})
+    assert fold(counts) == [("a", 10), ("b", 8), ("c", 6), ("d", 4), ("e", 3), ("Other", 3)]
+    assert fold(Counter({"a": 1})) == [("a", 1)]
+
+
+def test_serial_groups_and_methods():
+    rows = [
+        _row(serial="CW412345678"),
+        _row(serial="EA12345678", outcome="lottery"),
+        _row(serial=None, method="manual"),
+        _row(kind="NNID", serial="CW412345678"),
+    ]
+    regions, unknown = serial_groups(rows, "region")
+    assert sum(regions.values()) == 2 and unknown == 1
+    assert method_counts(rows) == Counter({"Automatic": 1, "Lottery": 1, "Manual": 1})
+
+
+def test_chart_and_period_in_either_order():
+    assert pick_chart_and_period(None, None) == ("activity", "month")
+    assert pick_chart_and_period("regions", None) == ("regions", "month")
+    assert pick_chart_and_period("year", None) == ("activity", "year")
+    assert pick_chart_and_period("year", "Regions") == ("regions", "year")
+    assert pick_chart_and_period("pies", None) == (None, None)

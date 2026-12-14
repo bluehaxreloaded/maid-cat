@@ -1,0 +1,405 @@
+""".stats: charts of SOAPs, NNID transfers and reported errors over the last week, month, year or all time.
+
+Charts are drawn with matplotlib (no window, straight to a PNG) on a background thread, so the bot never
+stalls while one renders. Colours are a colourblind-checked palette on Discord's dark background.
+"""
+
+import asyncio
+import io
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+import discord
+from discord.ext import commands
+from discord.ext.bridge import BridgeOption
+
+import db
+import records
+from perms import command_with_perms
+from serial import read_serial
+
+# Discord's dark theme, so the chart sits in the message without a visible box
+SURFACE = "#2b2d31"
+TEXT = "#efefef"
+TEXT_SOFT = "#9c9c9c"
+GRID = "#3f4147"
+# Categorical colours in a fixed order, checked for colourblind separation and contrast on SURFACE
+SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef"]
+OTHER = "#6d6f78"  # "Other" and anything that isn't a category of its own
+MAX_SLICES = 6  # a pie folds everything past this many into "Other"
+TOP_BARS = 10
+
+PERIODS = {
+    "week": ("the last 7 days", 7),
+    "month": ("the last 30 days", 30),
+    "year": ("the last 12 months", 365),
+    "all": ("all time", None),
+}
+CHARTS = {
+    "activity": "SOAPs and NNID transfers over time",
+    "regions": "SOAPs by console region",
+    "models": "SOAPs by console model",
+    "methods": "How SOAPs were done",
+    "errors": "Most reported error codes",
+    "hours": "Busiest hours of the day (UTC)",
+    "soapers": "Most active Soapers",
+}
+
+
+@dataclass
+class Chart:
+    png: bytes
+    summary: str
+
+
+def _since(period: str, today: date) -> datetime | None:
+    """Midnight UTC at the start of the period's first bucket, so the totals match what the chart plots."""
+    if PERIODS[period][1] is None:
+        return None
+    first = _buckets(period, today, today)[0]
+    return datetime(first.year, first.month, first.day)
+
+
+# ---------- grouping ----------
+
+def _buckets(period: str, first: date, today: date) -> list[date]:
+    """The start of every bucket the activity chart plots: days for a week or month, weeks for a year,
+    months for all time."""
+    if period in ("week", "month"):
+        return [today - timedelta(days=n) for n in range(PERIODS[period][1] - 1, -1, -1)]
+    if period == "year":
+        start = today - timedelta(days=364)
+        start -= timedelta(days=start.weekday())  # weeks start on Monday
+        return [start + timedelta(weeks=n) for n in range((today - start).days // 7 + 1)]
+    months, d = [], date(first.year, first.month, 1)
+    while d <= today:
+        months.append(d)
+        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    return months
+
+
+def _bucket_of(period: str, day: date) -> date:
+    if period in ("week", "month"):
+        return day
+    if period == "year":
+        return day - timedelta(days=day.weekday())
+    return date(day.year, day.month, 1)
+
+
+def activity_series(rows: list[dict], period: str, today: date) -> tuple[list[date], dict[str, list[int]]]:
+    """Per-bucket counts of SOAPs and NNID transfers, every bucket present even when it's zero."""
+    first = min((r["completed_at"].date() for r in rows), default=today)
+    buckets = _buckets(period, first, today)
+    index = {b: i for i, b in enumerate(buckets)}
+    counts = {"SOAP": [0] * len(buckets), "NNID": [0] * len(buckets)}
+    for r in rows:
+        i = index.get(_bucket_of(period, r["completed_at"].date()))
+        if i is not None:
+            counts[r["kind"]][i] += 1
+    return buckets, counts
+
+
+def fold(counter: Counter, keep: int = MAX_SLICES) -> list[tuple[str, int]]:
+    """The largest keep-1 entries, plus everything else as "Other" when there's more than keep."""
+    items = counter.most_common()
+    if len(items) <= keep:
+        return items
+    return items[: keep - 1] + [("Other", sum(n for _, n in items[keep - 1 :]))]
+
+
+def serial_groups(rows: list[dict], what: str) -> tuple[Counter, int]:
+    """SOAPs counted by the region or model of their serial, and how many had no serial to read."""
+    counts, unknown = Counter(), 0
+    for r in rows:
+        if r["kind"] != "SOAP":
+            continue
+        info = read_serial(r["serial"]) if r["serial"] else None
+        value = getattr(info, what) if info else None
+        if value:
+            counts[value] += 1
+        else:
+            unknown += 1
+    return counts, unknown
+
+
+def method_counts(rows: list[dict]) -> Counter:
+    counts = Counter()
+    for r in rows:
+        if r["kind"] == "SOAP":
+            counts["Lottery" if r["outcome"] == "lottery" else r["method"].capitalize()] += 1
+    return counts
+
+
+# ---------- drawing ----------
+
+def _figure(title: str, subtitle: str):
+    from matplotlib.figure import Figure
+
+    fig = Figure(figsize=(10, 5.6), dpi=150, facecolor=SURFACE)
+    fig.text(0.04, 0.94, title, color=TEXT, fontsize=16, fontweight="bold", ha="left", va="top")
+    fig.text(0.04, 0.885, subtitle, color=TEXT_SOFT, fontsize=10.5, ha="left", va="top")
+    return fig
+
+
+def _axes(fig, rect=(0.07, 0.11, 0.86, 0.68)):
+    ax = fig.add_axes(rect, facecolor=SURFACE)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(GRID)
+    ax.tick_params(colors=TEXT_SOFT, labelsize=9, length=0)
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    return ax
+
+
+def _png(fig) -> bytes:
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    FigureCanvasAgg(fig)
+    out = io.BytesIO()
+    fig.savefig(out, format="png", facecolor=SURFACE)
+    return out.getvalue()
+
+
+def draw_activity(buckets: list[date], counts: dict[str, list[int]], period: str, label: str) -> bytes:
+    import matplotlib.dates as mdates
+
+    total_soap, total_nnid = sum(counts["SOAP"]), sum(counts["NNID"])
+    unit = {"week": "day", "month": "day", "year": "week", "all": "month"}[period]
+    fig = _figure("SOAPs and NNID transfers", f"Per {unit}, {label}")
+    ax = _axes(fig, (0.07, 0.11, 0.78, 0.68))
+    ax.yaxis.get_major_locator().set_params(integer=True)
+    top = max(max(counts["SOAP"]), max(counts["NNID"]), 1) * 1.15
+    # A kind with nothing in the period isn't drawn; the summary above the chart still says 0
+    lines = [(i, kind, name, total) for i, (kind, name, total) in
+             enumerate((("SOAP", "SOAPs", total_soap), ("NNID", "NNIDs", total_nnid))) if total]
+    ends = [counts[kind][-1] for _, kind, _, _ in lines]
+    # Two end labels closer than this share of the height would overlap, so they're pushed apart
+    apart = len(ends) == 2 and abs(ends[0] - ends[1]) < top * 0.07
+    for n, (i, kind, name, total) in enumerate(lines):
+        values = counts[kind]
+        ax.plot(buckets, values, color=SERIES[i], linewidth=2, marker="o" if len(values) <= 31 else None,
+                markersize=4, solid_capstyle="round")
+        # Named at the end of the line, so colour is never the only way to tell them apart
+        # The higher end goes up and the lower one down; on a tie, SOAPs go up
+        higher = values[-1] > ends[1 - n] or (values[-1] == ends[1 - n] and n == 0) if apart else False
+        nudge = (7 if higher else -7) if apart else 0
+        ax.annotate(f"{name} ({total})", (buckets[-1], values[-1]), xytext=(8, nudge), textcoords="offset points",
+                    color=TEXT, fontsize=10, va="center", annotation_clip=False)
+    ax.set_ylim(bottom=0, top=top)
+    locator = mdates.AutoDateLocator(minticks=4, maxticks=8)
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+    return _png(fig)
+
+
+def draw_pie(parts: list[tuple[str, int]], title: str, subtitle: str) -> bytes:
+    """A ring with the total in the middle, and every slice listed beside it with its count and share,
+    so small slices are as easy to read as big ones."""
+    from matplotlib.patches import Rectangle
+
+    fig = _figure(title, subtitle)
+    ax = fig.add_axes((0.05, 0.05, 0.45, 0.76))
+    total = sum(n for _, n in parts) or 1
+    colors = [OTHER if name == "Other" else SERIES[i % len(SERIES)] for i, (name, _) in enumerate(parts)]
+    ax.pie([n for _, n in parts], colors=colors, startangle=90, counterclock=False,
+           wedgeprops={"edgecolor": SURFACE, "linewidth": 2, "width": 0.38})
+    ax.text(0, 0, f"{total}", ha="center", va="center", color=TEXT, fontsize=22, fontweight="bold")
+    ax.set_aspect("equal")
+
+    row = 0.075
+    y = 0.43 + row * (len(parts) - 1) / 2  # the list is centred on the ring
+    for color, (name, n) in zip(colors, parts):
+        fig.patches.append(Rectangle((0.54, y - 0.018), 0.018, 0.036, color=color, transform=fig.transFigure))
+        fig.text(0.575, y, name, color=TEXT, fontsize=12, va="center")
+        fig.text(0.93, y, f"{n}  ({n / total:.0%})" if n / total >= 0.01 else f"{n}  (<1%)",
+                 color=TEXT_SOFT, fontsize=12, va="center", ha="right")
+        y -= row
+    return _png(fig)
+
+
+def draw_ranked(parts: list[tuple[str, int]], title: str, subtitle: str) -> bytes:
+    """Horizontal bars, largest at the top, each with its number at the end."""
+    fig = _figure(title, subtitle)
+    ax = _axes(fig, (0.36, 0.06, 0.58, 0.76))
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
+    ax.grid(axis="y", visible=False)
+    ax.spines["bottom"].set_visible(False)
+    names = [name for name, _ in parts][::-1]
+    values = [n for _, n in parts][::-1]
+    bars = ax.barh(names, values, color=SERIES[0], height=0.62)
+    for bar, n in zip(bars, values):
+        ax.annotate(str(n), (bar.get_width(), bar.get_y() + bar.get_height() / 2), xytext=(5, 0),
+                    textcoords="offset points", color=TEXT, fontsize=9.5, va="center")
+    ax.tick_params(axis="y", labelsize=10, colors=TEXT)
+    ax.set_xlim(0, max(values or [1]) * 1.12)
+    ax.xaxis.get_major_locator().set_params(integer=True)
+    return _png(fig)
+
+
+def draw_hours(hours: list[int], subtitle: str) -> bytes:
+    fig = _figure("Busiest hours of the day (UTC)", subtitle)
+    ax = _axes(fig)
+    ax.bar(range(24), hours, color=SERIES[0], width=0.78)
+    ax.set_xticks(range(0, 24, 3), [f"{h:02d}:00" for h in range(0, 24, 3)])
+    ax.set_xlim(-0.6, 23.6)
+    ax.yaxis.get_major_locator().set_params(integer=True)
+    return _png(fig)
+
+
+# ---------- reading the database ----------
+
+async def _transfers(since: datetime | None) -> list[dict]:
+    if since is None:
+        return await db.fetchall("SELECT kind, outcome, method, serial, soaper_id, completed_at FROM transfers")
+    return await db.fetchall(
+        "SELECT kind, outcome, method, serial, soaper_id, completed_at FROM transfers WHERE completed_at >= %s",
+        (since,),
+    )
+
+
+def _error_title(code: str) -> str | None:
+    from soap_helper import AFTER_SOAP_ERRORS, _load_error_info
+
+    info = _load_error_info(code)
+    if info:
+        return info.get("title")
+    if code in AFTER_SOAP_ERRORS:
+        return AFTER_SOAP_ERRORS[code][0].format(code=code).split(" ", 1)[-1]
+    return None
+
+
+async def build_chart(chart: str, period: str, bot, guild) -> Chart:
+    """Read the numbers and draw one chart. Raises ValueError with a message when there's nothing to draw."""
+    label = PERIODS[period][0]
+    today = records.now().date()
+    since = _since(period, today)
+
+    if chart == "errors":
+        if since is None:
+            rows = await db.fetchall("SELECT code, known FROM error_reports")
+        else:
+            rows = await db.fetchall("SELECT code, known FROM error_reports WHERE reported_at >= %s", (since,))
+        if not rows:
+            raise ValueError(f"No error codes were reported in {label}.")
+        counts = Counter(r["code"] for r in rows)
+        unknown = {r["code"] for r in rows if not r["known"]}
+        parts = []
+        for code, n in counts.most_common(TOP_BARS):
+            title = _error_title(code)
+            name = f"{code}  {title}" if title else f"{code}  (not in error_codes.json)" if code in unknown else code
+            parts.append((name[:44], n))
+        png = await asyncio.to_thread(draw_ranked, parts, "Most reported error codes", f"Top {len(parts)}, {label}")
+        new = len([c for c in counts if c in unknown])
+        summary = f"**{len(rows)}** error reports, **{len(counts)}** different codes"
+        if new:
+            summary += f", **{new}** not in `error_codes.json` yet"
+        return Chart(png, summary)
+
+    rows = await _transfers(since)
+    soaps = [r for r in rows if r["kind"] == "SOAP"]
+    nnids = len(rows) - len(soaps)
+    summary = f"**{len(soaps)}** SOAPs and **{nnids}** NNID transfers in {label}"
+    if not rows:
+        raise ValueError(f"No SOAPs or NNID transfers in {label}.")
+
+    if chart == "activity":
+        buckets, counts = activity_series(rows, period, today)
+        png = await asyncio.to_thread(draw_activity, buckets, counts, period, label)
+    elif chart in ("regions", "models"):
+        what = "region" if chart == "regions" else "model"
+        counts, unknown = serial_groups(rows, what)
+        if not counts:
+            raise ValueError(f"None of the SOAPs in {label} have a serial to read the {what} from.")
+        sub = label + (f", {unknown} without a serial left out" if unknown else "")
+        png = await asyncio.to_thread(draw_pie, fold(counts), CHARTS[chart], sub)
+    elif chart == "methods":
+        counts = method_counts(rows)
+        if not counts:
+            raise ValueError(f"No SOAPs in {label}.")
+        png = await asyncio.to_thread(draw_pie, fold(counts), CHARTS[chart], label)
+    elif chart == "hours":
+        hours = [0] * 24
+        for r in soaps:
+            hours[r["completed_at"].hour] += 1
+        png = await asyncio.to_thread(draw_hours, hours, f"SOAPs finished in each hour, {label}")
+    elif chart == "soapers":
+        counts = Counter(r["soaper_id"] for r in rows if r["soaper_id"])
+        if not counts:
+            raise ValueError(f"No transfers in {label} have a Soaper recorded.")
+        names = {}
+        found = await db.fetchall(
+            f"SELECT user_id, username, display_name FROM soapers WHERE user_id IN ({', '.join(['%s'] * len(counts))})",
+            tuple(counts),
+        )
+        for r in found:
+            names[r["user_id"]] = r["display_name"] or r["username"]
+        parts = []
+        for uid, n in counts.most_common(TOP_BARS):
+            if bot.user and uid == bot.user.id:
+                name = "Auto-approved"
+            else:
+                member = guild.get_member(uid) if guild else None
+                name = member.display_name if member else names.get(uid, str(uid))
+            parts.append((name[:30], n))
+        png = await asyncio.to_thread(draw_ranked, parts, "Most active Soapers", f"SOAPs and NNID transfers, {label}")
+    else:
+        raise ValueError(f"There's no `{chart}` chart.")
+    return Chart(png, summary)
+
+
+def pick_chart_and_period(*words: str | None) -> tuple[str | None, str | None]:
+    """The chart and period from the command's words, in either order, so `.stats year` and
+    `.stats year regions` work too. (None, None) when a word is neither."""
+    words = [w.lower() for w in words if w]
+    if any(w not in CHARTS and w not in PERIODS for w in words):
+        return None, None
+    chart = next((w for w in words if w in CHARTS), "activity")
+    period = next((w for w in words if w in PERIODS), "month")
+    return chart, period
+
+
+class StatsCog(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+
+    @command_with_perms(
+        min_role="Soaper",
+        name="stats",
+        aliases=["chart", "graph"],
+        help="Charts of SOAPs, NNID transfers and errors over a week, month, year or all time",
+    )
+    async def stats(
+        self,
+        ctx,
+        chart: BridgeOption(str, "What to chart", choices=list(CHARTS), required=False) = None,
+        period: BridgeOption(str, "How far back", choices=list(PERIODS), required=False) = None,
+    ):
+        if not db.enabled():
+            return await ctx.respond("Stats need the database, which isn't set up.", ephemeral=True)
+        chart, period = pick_chart_and_period(chart, period)
+        if chart is None:
+            return await ctx.respond(
+                f"Charts: {', '.join(f'`{c}`' for c in CHARTS)}. Periods: {', '.join(f'`{p}`' for p in PERIODS)}. "
+                "For example `.stats regions year`.",
+                ephemeral=True,
+            )
+        if hasattr(ctx, "defer"):
+            await ctx.defer()
+        try:
+            result = await build_chart(chart, period, self.bot, getattr(ctx, "guild", None))
+        except ValueError as e:
+            return await ctx.respond(str(e))
+        except Exception as e:
+            print(f"Could not draw the {chart} chart: {e!r}")
+            return await ctx.respond("Couldn't make that chart. Please try again.")
+        file = discord.File(io.BytesIO(result.png), filename=f"{chart}-{period}.png")
+        embed = discord.Embed(title=f"📊 {CHARTS[chart]}", description=result.summary, color=discord.Color.blue())
+        embed.set_image(url=f"attachment://{chart}-{period}.png")
+        embed.set_footer(text=f"{PERIODS[period][0].capitalize()} · .stats <chart> <week|month|year|all>")
+        await ctx.respond(embed=embed, file=file)
+
+
+def setup(bot):
+    bot.add_cog(StatsCog(bot))

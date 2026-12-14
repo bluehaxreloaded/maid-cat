@@ -26,6 +26,7 @@ bot.load_extension("tracking")
 bot.load_extension("reference_archive")
 bot.load_extension("status")
 bot.load_extension("presence")
+bot.load_extension("stats")
 
 
 @bot.event  # actually show things on error
