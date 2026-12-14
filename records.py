@@ -24,7 +24,6 @@ from constants import (
     SOAPER_ROLE_ID,
 )
 
-MENTION_RE = re.compile(r"<@!?(\d+)>")
 SERIAL_BASE_RE = re.compile(r"^([A-Z]{1,3})(\d{8})\d?$")
 
 
