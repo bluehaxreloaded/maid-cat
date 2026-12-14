@@ -391,6 +391,8 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
         concerns.append("Their serial didn't match their essential.exefs")
     if "the same region as their serial" in fields.get("Case Notes", ""):
         concerns.append("They said they changed to the region their serial is already from")
+    if POSSIBLE_ALT_FIELD in fields:
+        concerns.append("They could be an alt of a restricted user")
     if HELPEE_LEFT_FIELD in fields:
         concerns.append("They left the server")
     return concerns
@@ -686,6 +688,29 @@ def soap_count_flag(history: dict | None) -> str | None:
     return None
 
 
+POSSIBLE_ALT_FIELD = "Possible Alt"
+
+
+def _gap_text(gap: timedelta) -> str:
+    minutes = round(abs(gap).total_seconds() / 60)
+    if minutes < 60:
+        amount = f"{minutes} minute{'s' if minutes != 1 else ''}"
+    else:
+        hours = round(minutes / 60)
+        amount = f"{hours} hour{'s' if hours != 1 else ''}"
+    return f"{amount} {'after' if gap >= timedelta(0) else 'before'}"
+
+
+def possible_alt_text(alt: dict) -> str:
+    """records.possible_alt_of as a soap-queue line."""
+    what = "Their Discord account was made" if alt["what"] == "created" else "They joined the server"
+    at = int(alt["attempted_at"].timestamp())
+    return (
+        f"⚠️ {what} {_gap_text(alt['gap'])} <@{alt['user_id']}> was blocked from opening a channel "
+        f"because they're restricted (<t:{at}:f>)"
+    )
+
+
 def soap_queue_embed(
     member: discord.abc.User,
     channel: discord.TextChannel | None,
@@ -694,6 +719,7 @@ def soap_queue_embed(
     signed: bool | None = None,
     history: dict | None = None,
     serial_restriction: dict | None = None,
+    possible_alt: dict | None = None,
 ) -> discord.Embed:
     """The soap-queue request for a helpee who finished steps 1 and 2.
     history is records.helpee_history, shown when the database is set up. serial_restriction is
@@ -775,6 +801,10 @@ def soap_queue_embed(
                 text = "⛔ Restricted right now\n" + text
             embed.add_field(name="Restrictions", value=text, inline=False)
 
+    if possible_alt:
+        warn = True
+        embed.add_field(name=POSSIBLE_ALT_FIELD, value=possible_alt_text(possible_alt), inline=False)
+
     if warn:
         embed.color = discord.Color.orange()
     if serial_restriction:
@@ -811,6 +841,7 @@ async def post_to_soap_queue(
         essential_signed(channel.id, member.id),
         await records.helpee_history(member.id, serial),
         await records.active_serial_restriction(serial),
+        await records.possible_alt_of(member),
     )
     try:
         return await queue.send(embed=embed, view=SoapQueueView())

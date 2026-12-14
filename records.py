@@ -424,6 +424,34 @@ async def count_restricted_attempt(user_id: int, kind: str):
     await db.execute(
         f"UPDATE restrictions SET {column} = {column} + 1 WHERE user_id = %s AND ended_at IS NULL", (user_id,)
     )
+    await db.execute(
+        "INSERT INTO blocked_attempts (user_id, kind, attempted_at) VALUES (%s, %s, %s)", (user_id, kind, now())
+    )
+
+
+ALT_WINDOW_BEFORE = timedelta(minutes=30)  # an alt made just before the main account tried still counts
+ALT_WINDOW_AFTER = timedelta(hours=6)
+
+
+@quiet
+async def possible_alt_of(member) -> dict | None:
+    """A restricted user blocked from opening a channel shortly before this member's Discord account was made or
+    they joined the server, so this could be their alt. The closest one: {user_id, attempted_at, what, gap}."""
+    rows = await db.fetchall(
+        """SELECT user_id, attempted_at FROM blocked_attempts
+           WHERE attempted_at > UTC_TIMESTAMP() - INTERVAL 7 DAY AND user_id != %s""",
+        (member.id,),
+    ) or []
+    best = None
+    for what, at in (("created", getattr(member, "created_at", None)), ("joined", getattr(member, "joined_at", None))):
+        if at is None:
+            continue
+        for row in rows:
+            attempted = row["attempted_at"].replace(tzinfo=timezone.utc)
+            gap = at - attempted
+            if -ALT_WINDOW_BEFORE <= gap <= ALT_WINDOW_AFTER and (best is None or abs(gap) < abs(best["gap"])):
+                best = {"user_id": row["user_id"], "attempted_at": attempted, "what": what, "gap": gap}
+    return best
 
 
 @quiet

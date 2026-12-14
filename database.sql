@@ -134,4 +134,14 @@ CREATE TABLE IF NOT EXISTS serial_restrictions (
     ended_at DATETIME NULL,
     ended_by BIGINT UNSIGNED NULL,
     KEY idx_serial (serial_base, ended_at)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Every time a restricted user was blocked from opening a SOAP or NNID channel, so a new account that turns up
+-- right after can be flagged in soap-queue as a possible alt
+CREATE TABLE IF NOT EXISTS blocked_attempts (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    kind ENUM('SOAP', 'NNID') NOT NULL,
+    attempted_at DATETIME NOT NULL COMMENT 'UTC',
+    KEY idx_attempted (attempted_at)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci

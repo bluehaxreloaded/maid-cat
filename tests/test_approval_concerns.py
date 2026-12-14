@@ -88,3 +88,13 @@ def test_soap_count_warning_is_a_concern():
     ]
     small = "**2** SOAPs, **0** NNID transfers\n🔸 This would be their 3rd SOAP in the last 7 days"
     assert approval_concerns(_request(**{"Previous Transfers": small})) == []
+
+
+def test_possible_alt():
+    from datetime import datetime, timedelta, timezone
+    from soap_automation import possible_alt_text
+
+    at = datetime(2026, 12, 13, 7, 17, tzinfo=timezone.utc)
+    text = possible_alt_text({"user_id": 5, "attempted_at": at, "what": "created", "gap": timedelta(minutes=3)})
+    assert text.startswith("⚠️ Their Discord account was made 3 minutes after <@5> was blocked")
+    assert approval_concerns(_request(**{"Possible Alt": text})) == ["They could be an alt of a restricted user"]
