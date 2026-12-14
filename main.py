@@ -27,6 +27,7 @@ bot.load_extension("reference_archive")
 bot.load_extension("status")
 bot.load_extension("presence")
 bot.load_extension("stats")
+bot.load_extension("donor_upload")
 
 
 @bot.event  # actually show things on error

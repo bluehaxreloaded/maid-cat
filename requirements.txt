@@ -2,3 +2,5 @@ py-cord==2.8.0
 Pillow==11.3.0
 mysql-connector-python==9.7.0
 matplotlib==3.11.2
+cleaninty @ git+https://github.com/luigoalma/cleaninty@6171591 # /uploaddonor, same version as soap-cat
+cryptography==46.0.7 # newest with sect233r1, which the 3DS uses and cleaninty needs
