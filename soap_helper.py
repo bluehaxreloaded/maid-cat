@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from discord.ext import commands
 import constants
+import records
 from perms import command_with_perms
 from helpee import add_case_note, safe_note_text
 from constants import (
@@ -444,6 +445,10 @@ class ErrorCodeModal(discord.ui.Modal):
 
         # Load error definition from database
         error_info = _load_error_info(error_code)
+        # In the background, so a slow database never holds up the answer to the helpee
+        records.in_background(records.record_error_report(
+            error_code, bool(error_info) or error_code in AFTER_SOAP_ERRORS, interaction.user.id, interaction.channel
+        ))
 
         if error_code in AFTER_SOAP_ERRORS and await _soap_done(interaction.channel):
             await _send_after_soap_error(interaction, error_code, getattr(self, "target_message", None))

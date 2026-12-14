@@ -485,6 +485,13 @@ def channel_kind(channel: discord.abc.GuildChannel) -> str | None:
 _background: set[asyncio.Task] = set()  # keeps background writes alive until they finish
 
 
+def in_background(coro):
+    """Run a write without waiting for it, keeping it alive until it finishes."""
+    task = asyncio.create_task(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
 def is_tracked_channel(channel) -> bool:
     """A helpee's SOAP/NNID channel: in one of the SOAP/NNID/archive categories, with a known helpee."""
     return (
@@ -500,9 +507,7 @@ async def set_channel_helpee(channel: discord.TextChannel, user_id: int):
     """Save who a new SOAP/NNID channel is for, so it never has to be read back from the topic.
     It's known straight away, and written to the database in the background so opening the channel never waits."""
     channel_state.remember(channel.id, user_id)
-    task = asyncio.create_task(sync_channel(channel))
-    _background.add(task)
-    task.add_done_callback(_background.discard)
+    in_background(sync_channel(channel))
 
 
 @quiet
@@ -778,6 +783,18 @@ def console_summary(console: dict, *, for_user: int | None = None, for_serial: s
     elif len(serials) > 1:
         bits.append("⚠️ seen with " + ", ".join(f"`{s}`" for s in serials[:3]))
     return " · ".join(bits)
+
+# ---------- error reports ----------
+
+@quiet
+async def record_error_report(code: str, known: bool, user_id: int, channel):
+    """Note an error code a helpee reported, for .stats and for spotting codes that need an entry."""
+    await db.execute(
+        """INSERT INTO error_reports (code, known, user_id, channel_id, kind, reported_at)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (code[:8], int(known), user_id, getattr(channel, "id", None), channel_kind(channel) if channel else None, now()),
+    )
+
 
 # ---------- refusing restricted users ----------
 

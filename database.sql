@@ -159,4 +159,18 @@ CREATE TABLE IF NOT EXISTS console_sightings (
     PRIMARY KEY (fingerprint, user_id, channel_id, serial_base),
     KEY idx_user (user_id),
     KEY idx_serial (serial_base)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Every error code a helpee reported through the help buttons, so Soapers can see which errors come up most
+-- and developers can see which ones still need an entry in error_codes.json
+CREATE TABLE IF NOT EXISTS error_reports (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code CHAR(8) NOT NULL COMMENT 'like 022-2511',
+    known TINYINT(1) NOT NULL COMMENT 'whether Maidy had steps for it when it was reported',
+    user_id BIGINT UNSIGNED NOT NULL,
+    channel_id BIGINT UNSIGNED NULL,
+    kind ENUM('SOAP', 'NNID') NULL COMMENT 'the kind of channel it was reported in',
+    reported_at DATETIME NOT NULL COMMENT 'UTC',
+    KEY idx_reported (reported_at),
+    KEY idx_code (code)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
