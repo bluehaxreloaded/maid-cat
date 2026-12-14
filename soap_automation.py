@@ -331,6 +331,9 @@ def serial_mismatch_embed() -> discord.Embed:
     return embed
 
 
+RESET_STEPS = ("everything", "serial", "essential", "eshop")  # .reset's step option
+
+
 class SerialMismatchView(discord.ui.View):
     """Button on the serial mismatch message to enter the serial number again"""
 
@@ -2359,10 +2362,34 @@ class SOAPAutomationCog(commands.Cog):
         min_role="Soaper",
         name="reset",
         aliases=["resetchannel", "testsoap", "soaptest", "testsoapflow"],
-        help="Restarts the SOAP channel setup in the current channel (Soaper+ only)",
+        help="Restart the SOAP channel setup, or just one step: everything, serial, essential or eshop",
     )
-    async def reset(self, ctx):
-        """Run create_soap_interface in the current channel, for its helpee."""
+    async def reset(
+        self,
+        ctx,
+        step: BridgeOption(
+            str,
+            "Which step to ask again (everything if left out)",
+            choices=["everything", "serial", "essential", "eshop"],
+            required=False,
+        ) = "everything",
+    ):
+        """Run create_soap_interface in the current channel for its helpee, or ask one step again."""
+        step = (step or "everything").lower()
+        if step not in RESET_STEPS:
+            await ctx.respond(f"`{step}` isn't a step. Use one of: {', '.join(f'`{s}`' for s in RESET_STEPS)}.", ephemeral=True)
+            return
+        if step != "everything":
+            if helpee_id(ctx.channel) is None:
+                await ctx.respond("This channel doesn't have a helpee.", ephemeral=True)
+                return
+            if step == "serial":
+                await self._ask_serial_again(ctx)
+            elif step == "essential":
+                await self._ask_reupload(ctx, None)
+            else:
+                await self._ask_eshop_again(ctx)
+            return
         member = await member_from_topic(ctx.channel) if helpee_id(ctx.channel) else None
         if member is None:
             # Not a helpee channel (e.g. testing), so run it for whoever used the command
@@ -2387,20 +2414,28 @@ class SOAPAutomationCog(commands.Cog):
         *,
         reason: BridgeOption(str, "Why, shown to the helpee (e.g. it's from the wrong console)", required=False) = None,
     ):
-        """Post a new upload button. The old file is wiped and any waiting soap-queue request is closed, so the old
-        upload can't be started by mistake. The new upload goes through the usual checks and posts a new request."""
-        channel = ctx.channel
-        uid = helpee_id(channel)
-        if uid is None:
+        if helpee_id(ctx.channel) is None:
             await ctx.respond("This channel doesn't have a helpee.", ephemeral=True)
             return
-        forget_essential(channel)
-        await close_queue_request(channel.guild, channel.id, f"New essential.exefs asked for by {ctx.author.display_name}")
+        await self._ask_reupload(ctx, reason)
+
+    async def _withdraw_request(self, channel: discord.TextChannel, why: str):
+        """A step is being asked again, so the waiting soap-queue request (and a SOAP held for eShop maintenance)
+        can't be started from the old answers. Answering again posts a new request."""
+        await close_queue_request(channel.guild, channel.id, why)
         await delete_awaiting_message(channel)
         try:
             await db.execute("DELETE FROM held_soaps WHERE channel_id = %s", (channel.id,))
         except Exception:
             pass  # only there during eShop maintenance
+
+    async def _ask_reupload(self, ctx, reason: str | None):
+        """Post a new upload button. The old file is wiped and any waiting soap-queue request is closed, so the old
+        upload can't be started by mistake. The new upload goes through the usual checks and posts a new request."""
+        channel = ctx.channel
+        uid = helpee_id(channel)
+        forget_essential(channel)
+        await self._withdraw_request(channel, f"New essential.exefs asked for by {ctx.author.display_name}")
         add_case_note(channel, f"{ctx.author.display_name} asked for a new essential.exefs" + (f": {safe_note_text(reason)}" if reason else ""))
 
         embed = discord.Embed(
@@ -2415,6 +2450,52 @@ class SOAPAutomationCog(commands.Cog):
         if hasattr(ctx, "defer"):
             await ctx.respond("Asked for a new essential.exefs.", ephemeral=True)
         await channel.send(content=f"<@{uid}>", embeds=[embed, step2_embed()], view=EssentialUploadView())
+
+    async def _ask_serial_again(self, ctx):
+        """Ask for the serial number again. With an essential.exefs already saved, it's checked against the file and
+        a new request is posted without asking for the file again; otherwise step 1 starts over."""
+        channel = ctx.channel
+        uid = helpee_id(channel)
+        await self._withdraw_request(channel, f"Serial number asked for again by {ctx.author.display_name}")
+        add_case_note(channel, f"{ctx.author.display_name} asked for the serial number again")
+        if hasattr(ctx, "defer"):
+            await ctx.respond("Asked for the serial number again.", ephemeral=True)
+        if load_essential(channel.id, uid) is not None:
+            embed = discord.Embed(
+                title="🔢 Please Enter Your Serial Number Again",
+                description="We need your console's serial number again. Press the button below to enter it.",
+                color=discord.Color.orange(),
+            )
+            await channel.send(content=f"<@{uid}>", embed=embed, view=SerialMismatchView())
+            return
+        reset_case_setup(channel)
+        embed = discord.Embed(
+            title=STEP1_TITLE,
+            description=(
+                "To find your console's serial number, refer to the sticker on the back of your console. On a New 3DS, the sticker is on the front of the console underneath the faceplate. The serial number has a two or three-letter prefix followed by nine numbers.\n\n"
+                "Were you able to find your serial number?"
+            ),
+            color=discord.Color.blue(),
+        )
+        await channel.send(content=f"<@{uid}>", embed=embed, view=SerialNumberCheckView())
+
+    async def _ask_eshop_again(self, ctx):
+        """Ask again whether the eShop opens, e.g. when the helpee pressed the wrong button after their SOAP."""
+        channel = ctx.channel
+        uid = helpee_id(channel)
+        add_case_note(channel, f"{ctx.author.display_name} asked again whether the eShop opens")
+        if hasattr(ctx, "defer"):
+            await ctx.respond("Asked about the eShop again.", ephemeral=True)
+        embed = discord.Embed(
+            title="🛍️ Does the eShop Open?",
+            description=(
+                "Before opening the eShop, go to **System Settings** → **Other Settings** → **Profile** → "
+                "**Region Settings** and make sure the right country is selected.\n\n"
+                "Then try opening the eShop. Does it launch successfully?"
+            ),
+            color=discord.Color.blue(),
+        )
+        await channel.send(content=f"<@{uid}>", embed=embed, view=EshopVerificationView())
 
     @commands.Cog.listener()
     async def on_ready(self):
