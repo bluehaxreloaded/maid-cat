@@ -1,6 +1,14 @@
 import pytest
 
-from exefs import HEADER_SIZE, InvalidEssential, read_essential, rebuild_essential, serial_from_secinfo
+from exefs import (
+    HEADER_SIZE,
+    InvalidEssential,
+    console_fingerprint,
+    console_id,
+    read_essential,
+    rebuild_essential,
+    serial_from_secinfo,
+)
 
 
 def _secinfo(serial: bytes = b"YJM12345678") -> bytes:
@@ -51,3 +59,14 @@ def test_wrong_size_secinfo():
 def test_wrong_file_size(size):
     with pytest.raises(InvalidEssential):
         read_essential(b"\x00" * size)
+
+
+def test_console_fingerprint_follows_the_otp_not_the_serial():
+    one = read_essential(rebuild_essential(_files()))
+    other_serial = read_essential(rebuild_essential(_files() | {"secinfo": _secinfo(b"CW412345678")}))
+    other_console = read_essential(rebuild_essential(_files() | {"otp": bytes(reversed(range(256)))}))
+    fingerprint = console_fingerprint(one["otp"])
+    assert len(fingerprint) == 64 and int(fingerprint, 16) >= 0
+    assert console_fingerprint(other_serial["otp"]) == fingerprint
+    assert console_fingerprint(other_console["otp"]) != fingerprint
+    assert console_id(fingerprint) == fingerprint[:12]

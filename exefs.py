@@ -117,6 +117,22 @@ def secinfo_signed(secinfo: bytes) -> bool | None:
     return decoded == b"\x00\x01" + b"\xff" * (256 - 3 - len(expected)) + b"\x00" + expected
 
 
+# The OTP is burned into each console at the factory and never changes, even when its serial or secinfo is
+# replaced, so a hash of it tells consoles apart. It's one-way: the OTP can't be got back from it.
+FINGERPRINT_PREFIX = b"bluehax console v1\x00"
+CONSOLE_ID_LENGTH = 12  # characters of the fingerprint shown to Soapers as the console's ID
+
+
+def console_fingerprint(otp: bytes) -> str:
+    """A one-way hash of the console's OTP, the same for every essential.exefs from that console."""
+    return hashlib.sha256(FINGERPRINT_PREFIX + otp).hexdigest()
+
+
+def console_id(fingerprint: str) -> str:
+    """The short form of a fingerprint that Soapers see and can look up."""
+    return fingerprint[:CONSOLE_ID_LENGTH]
+
+
 def serial_from_secinfo(secinfo: bytes) -> str:
     """Serial number stored in secinfo (same place soap-cat reads it from)."""
     return secinfo[0x102:0x112].replace(b"\x00", b"").decode("ascii", errors="ignore").strip().upper()

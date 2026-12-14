@@ -649,6 +649,25 @@ async def helpee_history(user_id: int, serial: str | None) -> dict | None:
     }
 
 
+# ---------- consoles ----------
+
+@quiet
+async def record_console(
+    fingerprint: str, user_id: int, channel_id: int, serial: str | None, at: datetime | None = None, only_new: bool = False
+):
+    """Note that this helpee uploaded an essential.exefs from this console (exefs.console_fingerprint) in this channel.
+    only_new leaves a sighting that's already recorded as it is, for filling in files uploaded before this existed."""
+    serial = (serial or "").strip().upper()[:16]
+    at = at or now()
+    await db.execute(
+        """INSERT INTO console_sightings (fingerprint, user_id, channel_id, serial_base, serial, first_seen, last_seen)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) """
+        + ("ON DUPLICATE KEY UPDATE fingerprint = fingerprint" if only_new
+           else "ON DUPLICATE KEY UPDATE serial = VALUES(serial), last_seen = VALUES(last_seen)"),
+        (fingerprint, user_id, channel_id, serial_base(serial) or "", serial, at, at),
+    )
+
+
 # ---------- refusing restricted users ----------
 
 BLOCKED_FOOTER = "Think this is a mistake? Ask in #soap-help."

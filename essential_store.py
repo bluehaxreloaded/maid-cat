@@ -68,6 +68,22 @@ def load_essential(channel_id: int, user_id: int | None) -> bytes | None:
         return f.read()
 
 
+def stored_essentials() -> list[tuple[int, int, float, bytes]]:
+    """Every stored essential.exefs as (channel ID, helpee ID, when it was saved, file)."""
+    stored = []
+    for path in _folder().iterdir():
+        ids = _ids(path)
+        if ids is None or path.suffix != ".exefs":
+            continue
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, "rb") as f:
+                stored.append((*ids, os.fstat(f.fileno()).st_mtime, f.read()))
+        except OSError:
+            continue
+    return stored
+
+
 def delete_essential(channel_id: int):
     """Wipe a channel's essential.exefs."""
     for path in _channel_files(channel_id):

@@ -60,3 +60,11 @@ def test_refuses_a_symlinked_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(essential_store, "ESSENTIALS_DIR", link)
     with pytest.raises(RuntimeError):
         essential_store.save_essential(1, 2, b"data")
+
+
+def test_stored_essentials_lists_only_our_files(store):
+    essential_store.save_essential(111, 222, b"one")
+    essential_store.save_essential(333, 444, b"two")
+    (store / "notes.txt").write_bytes(b"not ours")
+    found = sorted((c, u, data) for c, u, _, data in essential_store.stored_essentials())
+    assert found == [(111, 222, b"one"), (333, 444, b"two")]

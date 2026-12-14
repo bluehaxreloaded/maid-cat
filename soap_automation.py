@@ -7,6 +7,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 from discord.ext import commands, tasks
 import constants
+import db
 import records
 from perms import _has_role_or_higher, can_use, command_with_perms
 from log import log_to_soaper_log
@@ -26,12 +27,13 @@ from inactivity import AFTER_HOURS_TITLE
 from exefs import (
     MAX_ESSENTIAL_SIZE,
     InvalidEssential,
+    console_fingerprint,
     read_essential,
     rebuild_essential,
     secinfo_signed,
     serial_from_secinfo,
 )
-from essential_store import delete_essential, load_essential, save_essential, sweep_essentials
+from essential_store import delete_essential, load_essential, save_essential, stored_essentials, sweep_essentials
 from serial import (
     SERIAL_RECEIVED_TITLE,
     describe_serial,
@@ -74,6 +76,37 @@ def forget_essential(channel: discord.abc.GuildChannel):
         delete_essential(channel.id)
     except OSError as e:
         print(f"Could not wipe essential.exefs for #{channel.name}: {e}")
+
+
+async def record_console_of(channel_id: int, user_id: int, files: dict[str, bytes], at: datetime | None = None, only_new: bool = False):
+    """Save which console this essential.exefs came from (a one-way hash of its OTP, never the file)."""
+    await records.record_console(
+        console_fingerprint(files["otp"]), user_id, channel_id, serial_from_secinfo(files["secinfo"]), at, only_new
+    )
+
+
+_stored_consoles_recorded = False
+
+
+async def record_stored_consoles():
+    """Record the consoles of essentials already on disk when the bot starts, such as ones uploaded before
+    consoles were recorded. Runs once per start; sightings already on record are left alone."""
+    global _stored_consoles_recorded
+    if _stored_consoles_recorded or not db.enabled():
+        return
+    _stored_consoles_recorded = True
+    try:
+        stored = await asyncio.to_thread(stored_essentials)
+    except OSError as e:
+        print(f"Could not read stored essentials to record their consoles: {e}")
+        return
+    for channel_id, user_id, saved_at, data in stored:
+        try:
+            files = read_essential(data)
+        except InvalidEssential:
+            continue
+        at = datetime.fromtimestamp(saved_at, timezone.utc).replace(tzinfo=None)
+        await record_console_of(channel_id, user_id, files, at, only_new=True)
 
 
 def store_essential(channel_id: int, user_id: int, data: bytes):
@@ -1689,6 +1722,9 @@ class EssentialUploadModal(discord.ui.DesignerModal):
             )
             return
 
+        # Which console it's from, so soap-queue can tell when the same console comes back for someone else
+        await record_console_of(interaction.channel.id, interaction.user.id, essential)
+
         # Not required, but Soapers should know if the file wasn't signed by Nintendo
         if secinfo_signed(essential["secinfo"]) is False:
             add_case_note(interaction.channel, "Uploaded an essential.exefs that isn't signed by Nintendo")
@@ -2196,6 +2232,7 @@ class SOAPAutomationCog(commands.Cog):
             await reenable_stuck_requests(guild)
         if not self.essential_sweeper.is_running():
             self.essential_sweeper.start()
+        await record_stored_consoles()
 
     @tasks.loop(hours=1)
     async def essential_sweeper(self):

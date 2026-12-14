@@ -144,4 +144,19 @@ CREATE TABLE IF NOT EXISTS blocked_attempts (
     kind ENUM('SOAP', 'NNID') NOT NULL,
     attempted_at DATETIME NOT NULL COMMENT 'UTC',
     KEY idx_attempted (attempted_at)
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Consoles seen in uploaded essential.exefs files, by a one-way hash of the console's OTP. The OTP is unique to
+-- each console and never changes, even if its serial or secinfo does. The file itself is never kept here
+CREATE TABLE IF NOT EXISTS console_sightings (
+    fingerprint CHAR(64) NOT NULL COMMENT 'SHA-256 of the OTP, whose first 12 characters are shown as the console ID',
+    user_id BIGINT UNSIGNED NOT NULL COMMENT 'the helpee who uploaded it',
+    channel_id BIGINT UNSIGNED NOT NULL,
+    serial_base VARCHAR(16) NOT NULL COMMENT 'serial in the secinfo of that upload, without the check digit',
+    serial VARCHAR(16) NOT NULL,
+    first_seen DATETIME NOT NULL COMMENT 'UTC',
+    last_seen DATETIME NOT NULL COMMENT 'UTC',
+    PRIMARY KEY (fingerprint, user_id, channel_id, serial_base),
+    KEY idx_user (user_id),
+    KEY idx_serial (serial_base)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
