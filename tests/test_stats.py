@@ -86,3 +86,13 @@ def test_duration_text():
     assert duration_text(17.4) == "17 min"
     assert duration_text(150) == "2.5 h"
     assert duration_text(60 * 72) == "3.0 days"
+
+
+def test_donor_pool():
+    from stats import donor_pool
+
+    assert donor_pool("blue_11") == "blue"
+    assert donor_pool("blueness_2") == "blueness"
+    assert donor_pool("ruegore-24") == "ruegore"
+    assert donor_pool("spare") == "spare"
+    assert donor_pool("42") == "42"

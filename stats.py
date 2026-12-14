@@ -7,6 +7,7 @@ stalls while one renders. Colours are a colourblind-checked palette on Discord's
 import asyncio
 import io
 import math
+import re
 import statistics
 from collections import Counter
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ CHARTS = {
     "hours": "Busiest hours of the day (UTC)",
     "soapers": "Most active Soapers",
     "waits": "How long SOAPs take",
+    "donors": "System transfers by donor pool",
 }
 
 
@@ -145,6 +147,11 @@ def duration_text(minutes: float) -> str:
         return f"{round(minutes)} min"
     hours = minutes / 60
     return f"{hours:.1f} h" if hours < 48 else f"{hours / 24:.1f} days"
+
+
+def donor_pool(donor: str) -> str:
+    """The pool a donor belongs to: its name without the number, so blue_11 and blue_7 are both "blue"."""
+    return re.sub(r"[_\- ]*\d+$", "", donor.strip()) or donor.strip()
 
 
 def fold(counter: Counter, keep: int = MAX_SLICES) -> list[tuple[str, int]]:
@@ -473,6 +480,15 @@ async def build_chart(chart: str, period: str, bot, guild) -> Chart:
                 name = member.display_name if member else names.get(uid, str(uid))
             parts.append((name[:30], n))
         png = await asyncio.to_thread(draw_ranked, parts, "Most active Soapers", f"SOAPs and NNID transfers, {label}")
+    elif chart == "donors":
+        donors = [r["donor"] for r in rows if r["donor"]]
+        if not donors:
+            raise ValueError(f"No transfers in {label} have a donor recorded.")
+        pools = Counter(donor_pool(d) for d in donors)
+        parts = [(name[:30], n) for name, n in pools.most_common(TOP_BARS)]
+        png = await asyncio.to_thread(draw_ranked, parts, CHARTS[chart], f"Donors grouped by name, {label}")
+        summary += (f"\n**{len(donors)}** system transfers used **{len(set(donors))}** different donors "
+                    f"from **{len(pools)}** pools")
     else:
         raise ValueError(f"There's no `{chart}` chart.")
     return Chart(png, summary)
