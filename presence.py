@@ -18,24 +18,32 @@ ROTATE_SECONDS = 30  # Discord allows a few presence changes a minute, so this s
 REFRESH_SECONDS = 300  # how often the database numbers are read again
 
 
+BOLD_DIGITS = str.maketrans("0123456789", "𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗")
+
+
+def bold(n: int) -> str:
+    """A number in bold digits. Statuses don't support markdown, but these Unicode digits show up bold."""
+    return str(n).translate(BOLD_DIGITS)
+
+
 def status_lines(counts: dict) -> list[str]:
     """Every status line the numbers allow. A number that's missing or zero leaves its line out."""
     lines = []
     soaps, nnids = counts.get("soaps"), counts.get("nnids")
     if soaps:
-        lines += [f"🫧 SOAPing {soaps} consoles...", f"🧼 Scrubbing {soaps} consoles..."]
+        lines += [f"🫧 SOAPing {bold(soaps)} consoles...", f"🧼 Scrubbing {bold(soaps)} consoles..."]
     if nnids:
-        lines.append(f"🔄 Transferring {nnids} NNIDs...")
+        lines.append(f"🔄 Transferring {bold(nnids)} NNIDs...")
     if counts.get("helpees"):
-        lines.append(f"🧹 Assisting {counts['helpees']} helpees...")
+        lines.append(f"🧹 Assisting {bold(counts['helpees'])} helpees...")
     if counts.get("washing"):
         n = counts["washing"]
-        lines.append(f"🛁 Washing {n} console{'s' if n != 1 else ''} right now...")
+        lines.append(f"🛁 Washing {bold(n)} console{'s' if n != 1 else ''} now...")
     if counts.get("week"):
         n = counts["week"]
-        lines.append(f"✨ {n} sparkling clean console{'s' if n != 1 else ''} this week")
+        lines.append(f"✨ {bold(n)} sparkling clean console{'s' if n != 1 else ''} this week")
     if counts.get("soapers"):
-        lines.append(f"🐾 Keeping {counts['soapers']} Soapers company...")
+        lines.append(f"🐾 Keeping {bold(counts['soapers'])} Soapers company...")
     return lines or ["🧼 Ready to SOAP"]
 
 
