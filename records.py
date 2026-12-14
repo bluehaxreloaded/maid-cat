@@ -576,20 +576,29 @@ async def sync_channel(channel: discord.TextChannel):
     channel_state.adopt_case_notes(channel.id, notes)  # notes only in the topic, from before the database had them
     await db.execute(
         """INSERT INTO channels (channel_id, user_id, kind, name, status, case_notes, case_setup_complete,
-               created_at, archived_at, delete_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               keep_open, created_at, archived_at, delete_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON DUPLICATE KEY UPDATE user_id = COALESCE(user_id, VALUES(user_id)), kind = VALUES(kind), name = VALUES(name),
                status = VALUES(status), case_notes = COALESCE(VALUES(case_notes), case_notes),
-               case_setup_complete = VALUES(case_setup_complete),
+               case_setup_complete = VALUES(case_setup_complete), keep_open = keep_open OR VALUES(keep_open),
                archived_at = CASE WHEN VALUES(status) = 'archived'
                    THEN COALESCE(VALUES(archived_at), archived_at, UTC_TIMESTAMP()) ELSE NULL END,
                delete_at = CASE WHEN VALUES(status) = 'archived' THEN COALESCE(VALUES(delete_at), delete_at) ELSE NULL END,
                deleted_at = NULL""",
         (channel.id, user_id, channel_kind(channel), channel.name[:100], status, "\n".join(notes) or None,
-         channel_state.setup_complete(channel.id), utc(channel.created_at), archived_at, delete_at),
+         channel_state.setup_complete(channel.id), status == "manual", utc(channel.created_at), archived_at, delete_at),
     )
     if not channel_state.known(channel.id):
         channel_state.remember(channel.id, user_id)  # a channel from before the database knew it
+
+
+async def kept_open_channels() -> set[int]:
+    """Channels that were ever in the manual category, so the inactivity timer leaves them alone.
+    Raises if the database can't be read, so nothing gets closed on a guess."""
+    if not db.enabled():
+        return set()
+    rows = await db.fetchall("SELECT channel_id FROM channels WHERE keep_open = 1 AND status != 'deleted'")
+    return {row["channel_id"] for row in rows}
 
 
 @quiet

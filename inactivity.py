@@ -5,6 +5,7 @@ from discord.ext import commands
 from channel_state import helpee_id
 from perms import command_with_perms, soap_channels_only
 from log import log_to_soaper_log
+import records
 from constants import (
     SOAP_CHANNEL_SUFFIX,
     SOAP_CHANNEL_CATEGORY_ID,
@@ -21,6 +22,7 @@ from constants import (
 # button press since), remind every INACTIVITY_REMINDER_HOURS, then close after the last reminder.
 # Each step waits a full interval after the previous one, so a restart never fires two steps back to back.
 # A newer bot message starts the countdown over; .keepopen and .lock turn it off.
+# Channels that were ever moved to manual are skipped too, even after they go back to auto.
 INACTIVITY_STEP = timedelta(hours=INACTIVITY_REMINDER_HOURS)
 REMINDER_TITLE = "⏰ Are you still there?"
 FINAL_REMINDER_TITLE = "⏰ Final Reminder"
@@ -90,6 +92,10 @@ class InactivityCog(commands.Cog):
 
     async def _check_channels(self):
         now = datetime.now(timezone.utc)
+        try:
+            kept_open = await records.kept_open_channels()
+        except Exception:
+            return  # without the database we can't tell which channels were manual, so wait for the next round
         for guild in self.bot.guilds:
             for channel in guild.text_channels:
                 if not channel.category:
@@ -102,7 +108,7 @@ class InactivityCog(commands.Cog):
                     channel.category.id == NNID_CHANNEL_CATEGORY_ID
                     and channel.name.endswith(NNID_CHANNEL_SUFFIX)
                 )
-                if not (is_soap or is_nnid):
+                if not (is_soap or is_nnid) or channel.id in kept_open:
                     continue
                 # Nothing can be due before the first step, so skip reading history
                 if now - channel.created_at < INACTIVITY_STEP:

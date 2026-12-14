@@ -50,6 +50,10 @@ MIGRATIONS: list[str] = [
     "ALTER TABLE transfers ADD KEY idx_channel (channel_id, kind, completed_at)",
     # 5: .nocomputer looks for pair codes handed out in the last few days
     "ALTER TABLE channels ADD KEY idx_pair_code_at (pair_code_at)",
+    # 6: a channel that was ever manual keeps its inactivity timer off, even after it goes back to auto
+    """ALTER TABLE channels
+       ADD COLUMN keep_open TINYINT(1) NOT NULL DEFAULT 0
+           COMMENT 'was in the manual category, so no inactivity reminders' AFTER case_setup_complete""",
 ]
 
 
