@@ -265,6 +265,7 @@ async def send_after_hours_notice(channel: discord.TextChannel):
 
 
 APPROVED_TITLE = "✅ Your SOAP is approved"  # the inactivity timer also matches on this
+MAINTENANCE_TITLE = "⏳ SOAP Approved, Waiting on Maintenance"  # the inactivity timer also matches on this
 
 
 async def _find_awaiting_message(channel: discord.TextChannel) -> discord.Message | None:
@@ -273,7 +274,7 @@ async def _find_awaiting_message(channel: discord.TextChannel) -> discord.Messag
         if message.author.id != channel.guild.me.id or not message.embeds:
             continue
         title = message.embeds[0].title or ""
-        if title.endswith(AWAITING_APPROVAL_TITLE) or title == APPROVED_TITLE:
+        if title.endswith(AWAITING_APPROVAL_TITLE) or title in (APPROVED_TITLE, MAINTENANCE_TITLE):
             return message
     return None
 
@@ -352,12 +353,30 @@ class SerialMismatchView(discord.ui.View):
         await interaction.response.send_modal(modal)
 
 
-def maintenance_wait_text(maintenance: dict) -> str:
-    """What the helpee sees when their SOAP is approved during eShop maintenance."""
-    return (
-        "Nintendo's eShop is down for maintenance right now, so your SOAP will start on its own once it's back. "
-        f"{eshop_maintenance.ends_text(maintenance)}\n\nYou don't need to do anything. Please wait here."
+async def mark_soap_waiting(channel: discord.TextChannel, maintenance: dict):
+    """Tell the helpee their SOAP is approved but waits for eShop maintenance, in place of the awaiting
+    approval message (or as a new message if that's gone)."""
+    embed = discord.Embed(
+        title=MAINTENANCE_TITLE,
+        description=(
+            "Your SOAP has been **approved**!\n\n"
+            "Nintendo's eShop servers are under maintenance right now, so we can't start it just yet. "
+            f"{eshop_maintenance.ends_text(maintenance)}\n\n"
+            "We'll start your SOAP automatically once maintenance is over. You don't need to do anything, "
+            "just stay in this channel.\n\n"
+            "Sorry for the inconvenience! If you have any questions, just send a message here and let us know."
+        ),
+        color=discord.Color.yellow(),
     )
+    embed.set_footer(text="Thanks for your patience!")
+    message = await _find_awaiting_message(channel)
+    try:
+        if message is None:
+            await channel.send(embed=embed)
+        else:
+            await message.edit(embed=embed)
+    except discord.HTTPException:
+        pass
 
 
 async def send_soap_request(channel: discord.TextChannel, soaper: discord.abc.User) -> str | None:
@@ -585,7 +604,7 @@ class SoapQueueView(discord.ui.View):
                 f"{eshop_maintenance.ends_text(maintenance)}",
                 ephemeral=True,
             )
-            await mark_soap_approved(channel, maintenance_wait_text(maintenance))
+            await mark_soap_waiting(channel, maintenance)
             add_case_note(channel, "SOAP approved, waiting for eShop maintenance to end")
             return
         error = await send_soap_request(channel, interaction.user)
@@ -1186,7 +1205,10 @@ async def auto_approve_later(
         embed.set_footer(text=footer, icon_url=me.display_avatar.url)
         embed.timestamp = datetime.now(timezone.utc)
         await queue_message.edit(embed=embed, view=view)
-        await mark_soap_approved(channel, maintenance_wait_text(maintenance) if maintenance else "Your SOAP is starting...")
+        if maintenance:
+            await mark_soap_waiting(channel, maintenance)
+        else:
+            await mark_soap_approved(channel)
     except Exception as e:
         print(f"Auto-approve failed for #{channel.name}: {e!r}")
         await enable_queue_buttons(queue_message)

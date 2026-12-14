@@ -36,6 +36,7 @@ STAFF_TURN_TITLES = (
     "🛑 Something went wrong...",
     "Your SOAP is awaiting approval",  # starts with the awaiting emoji, so titles are matched by how they end
     "✅ Your SOAP is approved",
+    "Waiting on Maintenance",  # approved during eShop maintenance, Maidy starts it when it's over
     "✅ Ready for NNID Transfer",  # the helpee agreed to .nnidwarning and is waiting on an NNIDer
     "⏳ Donors on Cooldown",  # .nodonors: the helpee is waiting for a donor
 )
