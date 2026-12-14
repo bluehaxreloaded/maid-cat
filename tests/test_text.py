@@ -100,3 +100,9 @@ def test_ago():
     assert _ago(60) == "1 minute"
     assert _ago(3599) == "59 minutes"
     assert _ago(3600 * 2 + 60 * 5) == "2h 5m"
+
+
+def test_error_steps_number_past_sub_steps():
+    from soap_helper import _format_steps
+
+    assert _format_steps(["a", "b", ["c", "d"], "e"]) == "1. a\n2. b\n  1. c\n  2. d\n3. e"

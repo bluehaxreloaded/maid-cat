@@ -47,11 +47,12 @@ def _format_steps(steps: list, level: int = 0) -> str:
     """Formats the list of steps so it can be sent within Discord."""
     output = []
     stepNum = 0
-    for key, step in enumerate(steps):
-        stepNum += 1
+    for step in steps:
         if isinstance(step, list):
+            # Sub-steps of the step before; they don't take a number of their own at this level
             output.append(_format_steps(step, level + 1))
         else:
+            stepNum += 1
             output.append(("  " * level) + str(stepNum) + ". " + step)
 
     return "\n".join(output)
