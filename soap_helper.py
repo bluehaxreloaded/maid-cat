@@ -310,6 +310,45 @@ class IssueResolutionView(discord.ui.View):
         await interaction.followup.send(embed=embed, view=view)
 
 
+SOAP_DONE_TITLE = "🎉 SOAP Transfer Complete"
+RERUN_ERROR_CODES = {"007-2001"}  # after a finished SOAP this usually means it has to be run again
+
+
+async def _soap_done(channel) -> bool:
+    """Whether this channel already got a SOAP completion message."""
+    try:
+        async for message in channel.history(limit=200):
+            if message.author.bot and message.embeds and message.embeds[0].title == SOAP_DONE_TITLE:
+                return True
+    except (discord.HTTPException, AttributeError):
+        pass
+    return False
+
+
+async def _send_rerun_needed(interaction: discord.Interaction, error_code: str, target_message=None):
+    """The helpee got an error after their SOAP that a Soaper fixes by running the SOAP again."""
+    add_case_note(interaction.channel, f"Got {error_code} after the SOAP was completed")
+    embed = discord.Embed(
+        title=f"🔁 {error_code} After Your SOAP",
+        description=(
+            "This usually happens when the eShop is opened before the region settings are changed. "
+            "A Soaper will need to run your SOAP again.\n\n"
+            "Please wait here for a Soaper."
+        ),
+        color=discord.Color.yellow(),
+    )
+    await interaction.response.send_message(
+        content=f"<@&{SOAPER_ROLE_ID}>",
+        embed=embed,
+        allowed_mentions=discord.AllowedMentions(roles=True),
+    )
+    if target_message is not None:
+        try:
+            await target_message.edit(view=None)
+        except discord.HTTPException:
+            pass
+
+
 class ErrorCodeModal(discord.ui.Modal):
     """Modal for submitting error codes"""
 
@@ -393,6 +432,10 @@ class ErrorCodeModal(discord.ui.Modal):
 
         # Load error definition from database
         error_info = _load_error_info(error_code)
+
+        if error_code in RERUN_ERROR_CODES and await _soap_done(interaction.channel):
+            await _send_rerun_needed(interaction, error_code, getattr(self, "target_message", None))
+            return
 
         if error_info:
             add_case_note(interaction.channel, f"Reported error code `{error_code}` ({error_info['title']})")

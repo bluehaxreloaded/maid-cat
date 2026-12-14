@@ -1920,7 +1920,7 @@ class SOAPAutomationCog(commands.Cog):
                 description="Please follow these steps to check that everything is working:\n\n"
                 f"**1.** {boot_instruction}\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
-                "and ensure the desired country is selected.\n"
+                "and make sure the desired country is selected **before** opening the eShop.\n"
                 "**3.** If using Pretendo, switch to Nintendo Network with Nimbus.\n"
                 "**4.** Then try opening the eShop.\n"
                 "**5.** Does the eShop launch successfully?",
@@ -1951,7 +1951,7 @@ class SOAPAutomationCog(commands.Cog):
                 description="You won the SOAP lottery! Please follow these steps to check that everything is working:\n\n"
                 f"**1.** {boot_instruction}\n"
                 "**2.** Then go to: **System Settings** → **Other Settings** → **Profile** → **Region Settings**\n"
-                "and ensure the desired country is selected.\n"
+                "and make sure the desired country is selected **before** opening the eShop.\n"
                 "**3.** If using Pretendo, switch to Nintendo Network with Nimbus.\n"
                 "**4.** Then try opening the eShop.\n"
                 "**5.** Does the eShop launch successfully?",
