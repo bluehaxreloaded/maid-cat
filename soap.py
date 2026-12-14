@@ -1093,7 +1093,7 @@ class SoapCog(commands.Cog):  # SOAP commands
             and channel.category.id == TEMP_ARCHIVE_CATEGORY_ID
         )
         if is_archived:
-            msg = "Cannot use .boom on an archived channel. Use the **Delete early** button in the channel instead."
+            msg = "This can't be used on an archived channel. Use the **Delete Now** button in the channel instead."
             if hasattr(ctx, "respond"):
                 await ctx.respond(msg, ephemeral=True)
             else:
@@ -1135,7 +1135,7 @@ class SoapCog(commands.Cog):  # SOAP commands
                 await nnid_cog.deletennid(channel, ctx)
             else:
                 # Fall back error message in the channel if NNIDCog is missing
-                await channel.send("Error: NNIDCog not found.")
+                await channel.send("Couldn't close this channel. Please let a Developer know.")
 
     @command_with_perms(
         min_role="Soaper",

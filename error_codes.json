@@ -257,10 +257,10 @@
     "service": "eShop"
   },
   "011-6433": {
-    "title": "EShopDelete Required (NNIDer)",
-    "description": "The NNIDer needs to run EShopDelete to resolve this. Please ask an NNIDer for help.",
+    "title": "NNID Transfer Blocked by the eShop",
+    "description": "An NNIDer needs to fix this on their end before the transfer can continue.",
     "steps": [
-      "**NNIDer:** Run EShopDelete on the source console in cleaninty."
+      "Please ask an NNIDer for help."
     ],
     "service": "eShop"
   },

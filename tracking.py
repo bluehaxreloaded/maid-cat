@@ -464,7 +464,8 @@ class TrackingCog(commands.Cog):
         if soaper and (soaper["soap_count"] or soaper["nnid_count"]):
             embed.add_field(
                 name="As a Soaper",
-                value=f"**{soaper['soap_count']}** SOAPs · **{soaper['nnid_count']}** NNID transfers · "
+                value=f"**{soaper['soap_count']}** SOAP{'s' if soaper['soap_count'] != 1 else ''} · "
+                f"**{soaper['nnid_count']}** NNID transfer{'s' if soaper['nnid_count'] != 1 else ''} · "
                 f"last {_ts(soaper['last_soap_at'], 'R')}",
                 inline=False,
             )

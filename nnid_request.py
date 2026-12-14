@@ -331,7 +331,7 @@ class CFWCheckView(discord.ui.View):
         if not nnid_cog:
             embed = discord.Embed(
                 title="❌ Error",
-                description="NNID module not loaded. Please contact a Staff Member.",
+                description="Something went wrong on our end. Please let a Staff member know.",
                 color=discord.Color.red(),
             )
             await interaction.followup.edit_message(

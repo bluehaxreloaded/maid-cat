@@ -223,7 +223,7 @@ class IssueResolutionView(discord.ui.View):
             except Exception:
                 pass
         else:
-            await interaction.followup.send("Error: SoapCog not found.", ephemeral=True)
+            await interaction.followup.send("Couldn't close this channel. Please let a Soaper know.", ephemeral=True)
 
     @discord.ui.button(
         label="No, I still need help",

@@ -620,12 +620,12 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
     soapers = "".join(f"<li>{_esc(u.display_name)} <span class=\"sub\">{u.id} · {c} msg{'s' if c != 1 else ''}</span></li>" for u, c in summary.soapers) or "<li>None</li>"
     others = "".join(f"<li>{_esc(u.display_name)} <span class=\"sub\">{u.id} · {c} msg{'s' if c != 1 else ''}</span></li>" for u, c in summary.others)
     closed_by = summary.closed_by
-    closed_text = "Inactivity" if closed_by == "inactivity" else (_esc(closed_by.display_name) if closed_by else None)
+    closed_text = "for inactivity" if closed_by == "inactivity" else (f"by {_esc(closed_by.display_name)}" if closed_by else None)
     timeline = [f"<li>Opened {_time_span(_ts(channel.created_at))}</li>"]
     if archived_at or summary.closed_at:
         closed_line = f"<li>Archived {_time_span(_ts(archived_at or summary.closed_at))}"
         if closed_text:
-            closed_line += f" by {closed_text}"
+            closed_line += f" {closed_text}"
         timeline.append(closed_line + "</li>")
     if deleting:
         timeline.append(f"<li>Deleted {_time_span(_ts(now))}" + ("" if reason == TIMER_REASON else f" ({_esc(reason)})") + "</li>")
@@ -734,7 +734,7 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
 <body>
 <header><div class="wrap">
 <h1>{_esc(title)}</h1>
-<div class="sub">{summary.kind} channel · Channel ID {channel.id} · Transcript saved {_time_span(_ts(now))}{f" · {part}" if part else ""}</div>
+<div class="sub">{"Channel" if summary.kind == "Channel" else f"{summary.kind} channel"} · Channel ID {channel.id} · Transcript saved {_time_span(_ts(now))}{f" · {part}" if part else ""}</div>
 {cards}
 </div></header>
 <main class="wrap">{"".join(rows) or '<p class="sub" style="padding:16px">No messages.</p>'}</main>

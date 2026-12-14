@@ -1,6 +1,15 @@
 import discord
 from discord.ext import commands, bridge
 from discord.ext.bridge import BridgeOption
+from perms import can_run
+
+
+def _visible(ctx, command) -> bool:
+    """Only list commands the person asking can use, so helpees don't see staff commands."""
+    member = getattr(ctx, "author", None)
+    if not isinstance(member, discord.Member):
+        return getattr(command, "extras", {}).get("min_role", "Default") == "Default"
+    return can_run(member, command)
 
 
 class HelpView(discord.ui.View):
@@ -70,7 +79,7 @@ class HelpCog(commands.Cog):
         unique: dict[str, commands.Command] = {}
         for cmd in cmds:
             key = getattr(cmd, "qualified_name", cmd.name)
-            if key not in unique:
+            if key not in unique and _visible(ctx, cmd):
                 unique[key] = cmd
         commands_list = sorted(unique.values(), key=lambda c: c.name)
 
@@ -138,7 +147,7 @@ class HelpCog(commands.Cog):
         """Shared implementation for both prefix and slash help commands."""
         if command_name:
             cmd_obj = self.bot.get_command(command_name)
-            if cmd_obj is None:
+            if cmd_obj is None or not _visible(ctx, cmd_obj):
                 msg = f"Unknown command `{command_name}`"
                 await ctx.respond(msg, ephemeral=True)
                 return

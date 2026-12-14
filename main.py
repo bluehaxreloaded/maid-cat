@@ -39,14 +39,11 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
             cmd_mes = ctx.message.content[1:].split()
             if cmd_mes[0] == "help":
                 await ctx.send(f"Unknown command `{cmd_mes[1]}`")
-        elif isinstance(error, commands.MissingRole):
-            role_name = error.missing_role
-            await ctx.send(f"You must be {role_name} or higher to use this command!")
         elif isinstance(error, commands.CheckFailure):
             await ctx.send(error)
         else:
             await ctx.send(
-                "Error! Please don't do whatever you did again and notify someone who knows what they're doing."
+                "Something went wrong running that command. Please let a Soaper know."
             )
             await error_log(ctx, error)
     except (
@@ -70,7 +67,7 @@ async def on_application_command_error(ctx, error: commands.CommandError):
             await ctx.respond(str(error), ephemeral=True)
         else:
             await ctx.respond(
-                "Error! Please don't do whatever you did again and notify someone who knows what they're doing.",
+                "Something went wrong running that command. Please let a Soaper know.",
                 ephemeral=True,
             )
             # Log to console for debugging; prefix error_log handles prefix commands.

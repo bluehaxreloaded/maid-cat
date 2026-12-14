@@ -767,7 +767,7 @@ class CompletionFollowUpView(discord.ui.View):
             except Exception:
                 pass
         else:
-            await interaction.followup.send("Error: SoapCog not found.", ephemeral=True)
+            await interaction.followup.send("Couldn't close this channel. Please let a Soaper know.", ephemeral=True)
 
     @discord.ui.button(
         label="I have more questions",
@@ -1860,7 +1860,7 @@ class SOAPAutomationCog(commands.Cog):
             "START": "Initializing SOAP transfer...",
             "QUEUED": "Your request is in the queue, please wait...",
             "CLEANINTY_INIT": "Initializing cleaninty...",
-            "CLEANINTY__INIT_SUCCESS": "Cleaninty initialized...",
+            "CLEANINTY_INIT_SUCCESS": "Cleaninty initialized...",
             "SERIAL_CHECK_ATTEMPT": "Verifying serial number...",
             "ESHOP_REGION_CHANGE_ATTEMPT": "Attempting eShopRegionChange on source...",
             "SYSTEM_TRANSFER_ATTEMPT": "Sticky titles are sticking, performing system transfer...",

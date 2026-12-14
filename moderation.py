@@ -43,22 +43,6 @@ def _format_account_age(created_at: datetime) -> str:
     return ", ".join(parts)
 
 
-def _format_pst_time() -> str:
-    """Format current time in PST as 'Today at 4:04PM' or '12/7/2025 at 4:04PM'."""
-    pst = timezone(timedelta(hours=-8))  # PST is UTC-8
-    now_pst = datetime.now(pst)
-
-    # Format time (12-hour format with AM/PM)
-    hour = now_pst.hour
-    minute = now_pst.minute
-    period = "AM" if hour < 12 else "PM"
-    hour_12 = hour if hour <= 12 else hour - 12
-    if hour_12 == 0:
-        hour_12 = 12
-    time_str = f"{hour_12}:{minute:02d}{period}"
-
-    return f"Today at {time_str}"
-
 
 def _format_timeout_duration(until: datetime) -> str:
     """Return a human-readable timeout length like '10 minutes' or '1 hour, 5 minutes'."""
@@ -201,9 +185,8 @@ class ModerationCog(commands.Cog):
         age_str = _format_account_age(member.created_at)
         embed.add_field(name="Account Age", value=age_str, inline=False)
 
-        # Footer with ID and timestamp (PST)
-        timestamp = _format_pst_time()
-        embed.set_footer(text=f"ID: {member.id} • {timestamp}")
+        embed.timestamp = datetime.now(timezone.utc)
+        embed.set_footer(text=f"ID: {member.id}")
 
         await channel.send(embed=embed)
 
@@ -292,9 +275,8 @@ class ModerationCog(commands.Cog):
                 inline=False,
             )
 
-        # Footer with ID and timestamp (PST)
-        timestamp = _format_pst_time()
-        embed.set_footer(text=f"ID: {user.id} • {timestamp}")
+        embed.timestamp = datetime.now(timezone.utc)
+        embed.set_footer(text=f"ID: {user.id}")
 
         # Reason, if available
         if reason:
@@ -574,8 +556,8 @@ class ModerationCog(commands.Cog):
         embed.add_field(name="Before", value=before_text, inline=False)
         embed.add_field(name="After", value=after_text, inline=False)
 
-        timestamp = _format_pst_time()
-        embed.set_footer(text=f"User ID: {after.author.id} • {timestamp}")
+        embed.timestamp = datetime.now(timezone.utc)
+        embed.set_footer(text=f"User ID: {after.author.id}")
 
         try:
             await log_channel.send(embed=embed)
@@ -606,9 +588,9 @@ class ModerationCog(commands.Cog):
         first_line = f"**Message sent by {message.author.mention} • Deleted in {message.channel.mention}**"
         embed.description = f"{first_line}\n{content}"
 
-        timestamp = _format_pst_time()
+        embed.timestamp = datetime.now(timezone.utc)
         embed.set_footer(
-            text=f"Author: {message.author.id} | Message ID: {message.id} • {timestamp}"
+            text=f"Author: {message.author.id} | Message ID: {message.id}"
         )
 
         try:

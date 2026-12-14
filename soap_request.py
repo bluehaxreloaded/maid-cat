@@ -98,7 +98,7 @@ class SOAPConfirmView(discord.ui.View):
         if not soap_cog:
             embed = discord.Embed(
                 title="❌ Error",
-                description="SOAP module not loaded. Please contact a Staff Member.",
+                description="Something went wrong on our end. Please let a Staff member know.",
                 color=discord.Color.red(),
             )
             await interaction.followup.edit_message(
@@ -228,7 +228,7 @@ class RegionChangeView(discord.ui.View):
         if not soap_cog:
             embed = discord.Embed(
                 title="❌ Error",
-                description="SOAP module not loaded. Please contact a Staff Member.",
+                description="Something went wrong on our end. Please let a Staff member know.",
                 color=discord.Color.red(),
             )
             await interaction.followup.edit_message(

@@ -19,6 +19,28 @@ def _has_role_or_higher(member: discord.Member, role: discord.Role) -> bool:
     return role in member.roles or member.top_role.position > role.position
 
 
+def can_use(member: discord.Member, min_role: str = "Default", allowed_roles: list[str] | None = None) -> bool:
+    """Whether a member has the roles a command needs."""
+    if allowed_roles:
+        return any(r.name in allowed_roles for r in member.roles)
+    if min_role == "Default":
+        return True
+    role = discord.utils.get(member.guild.roles, name=min_role)
+    return role is not None and _has_role_or_higher(member, role)
+
+
+def can_run(member: discord.Member, command) -> bool:
+    """Whether a member has the roles for a command made with command_with_perms (others are open to everyone)."""
+    extras = getattr(command, "extras", None) or {}
+    return can_use(member, extras.get("min_role", "Default"), extras.get("allowed_roles"))
+
+
+def missing_role_text(min_role: str = "Default", allowed_roles: list[str] | None = None) -> str:
+    if allowed_roles:
+        return f"You need the {' or '.join(allowed_roles)} role to use this command."
+    return f"You must be {min_role} or higher to use this command."
+
+
 def command_with_perms(
     *,
     min_role: str = "Default",
@@ -34,23 +56,9 @@ def command_with_perms(
     def check_perms(ctx) -> bool:
         member = _get_member(ctx)
         if member is None:
-            raise commands.CheckFailure("Could not determine member from context")
-
-        if allowed_roles is not None:
-            for role_name in allowed_roles:
-                role = discord.utils.get(ctx.guild.roles, name=role_name)
-                if role and role in member.roles:
-                    return True
-            raise commands.MissingRole(" or ".join(allowed_roles))
-
-        # Default = no restriction
-        if min_role == "Default":
-            return True
-
-        role = discord.utils.get(ctx.guild.roles, name=min_role)
-        if role is None or not _has_role_or_higher(member, role):
-            raise commands.MissingRole(min_role)
-
+            raise commands.CheckFailure("This command can only be used in a server.")
+        if not can_use(member, min_role, allowed_roles):
+            raise commands.CheckFailure(missing_role_text(min_role, allowed_roles))
         return True
 
     def decorator(func):
@@ -59,7 +67,9 @@ def command_with_perms(
         if cmd_kwargs.get("help") and "description" not in cmd_kwargs:
             cmd_kwargs["description"] = cmd_kwargs["help"]
 
-        extras_role = " or ".join(allowed_roles) if allowed_roles else min_role
+        extras = {"min_role": " or ".join(allowed_roles) if allowed_roles else min_role}
+        if allowed_roles:
+            extras["allowed_roles"] = list(allowed_roles)
 
         # Apply the check to the function BEFORE creating the command
         # This ensures it applies to both prefix and slash variants of bridge commands
@@ -67,11 +77,11 @@ def command_with_perms(
 
         # Create the command
         if slash:
-            cmd = bridge.bridge_command(extras={"min_role": extras_role}, **cmd_kwargs)(
+            cmd = bridge.bridge_command(extras=extras, **cmd_kwargs)(
                 checked_func
             )
         else:
-            cmd = commands.command(extras={"min_role": extras_role}, **cmd_kwargs)(
+            cmd = commands.command(extras=extras, **cmd_kwargs)(
                 checked_func
             )
 

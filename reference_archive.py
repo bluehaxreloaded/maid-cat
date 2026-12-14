@@ -93,13 +93,14 @@ class ReferenceArchive(commands.Cog):
         target = ctx.guild.get_channel(target_id)
         if target is None:
             return await ctx.respond(f"I can't find the {where} channel.", ephemeral=True)
-        problem = _cant_read(channel) or (f"the {where} channel: {_cant_post(target)}" if _cant_post(target) else None)
-        if problem:
-            return await ctx.respond(f"I can't save {channel.mention}, I'm {problem}.", ephemeral=True)
+        if problem := _cant_read(channel):
+            return await ctx.respond(f"I can't save {channel.mention}, I'm {problem} there.", ephemeral=True)
+        if problem := _cant_post(target):
+            return await ctx.respond(f"I can't post in the {where} channel, I'm {problem} there.", ephemeral=True)
         kind = _open_kind(channel)
         soap_cog = self.bot.get_cog("SoapCog") if kind else None
         if kind and not soap_cog:
-            return await ctx.respond("I can't archive SOAP channels right now.", ephemeral=True)
+            return await ctx.respond(f"I can't archive {kind} channels right now.", ephemeral=True)
         await ctx.defer()
         sent = await send_transcript(
             self.bot, channel, f"saved to the {where}", channel_state.archived_at(channel),
