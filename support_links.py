@@ -19,7 +19,7 @@ from perms import command_with_perms
 CHANNEL_ID = getattr(constants, "SUPPORT_INFO_CHANNEL_ID", None)
 TITLE = "🧭 General 3DS Help & Resources"
 DESCRIPTION = (
-    "Bluehax only handles SOAP and NNID transfers for Nintendo 3DS consoles. For homebrew, custom firmware, "
+    "Bluehax currently assists with SOAP and NNID transfers for Nintendo 3DS consoles. For homebrew, custom firmware, "
     "games, or general troubleshooting, the guides and communities below can help. If you need a SOAP or NNID "
     "transfer, you can request one right here on Bluehax."
 )
