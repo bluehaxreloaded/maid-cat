@@ -27,6 +27,9 @@ _schema_lock: asyncio.Lock | None = None  # startup calls arrive together, so on
 _down_until = 0.0  # after a failed connection, skip the database for a bit instead of waiting on it every time
 DOWN_SECONDS = 60
 
+# MariaDB errors that mean a migration already ran: duplicate column, duplicate key, nothing left to drop
+ALREADY_APPLIED_ERRORS = {1060, 1061, 1091}
+
 # Changes to tables that already exist, applied once each in order (database.sql only creates missing tables).
 # Add new ones to the end, never edit or remove one that has shipped.
 MIGRATIONS: list[str] = [
@@ -150,6 +153,11 @@ async def _setup_schema():
     done = {row["id"] for row in await fetchall("SELECT id FROM schema_migrations")}
     for number, statement in enumerate(MIGRATIONS, 1):
         if number not in done:
-            await execute(statement)
-            await execute("INSERT INTO schema_migrations (id, applied_at) VALUES (%s, UTC_TIMESTAMP())", (number,))
+            try:
+                await execute(statement)
+            except mysql_errors.Error as e:
+                # The change is there but wasn't recorded (e.g. the bot stopped right after it ran), so count it
+                if getattr(e, "errno", None) not in ALREADY_APPLIED_ERRORS:
+                    raise
+            await execute("INSERT IGNORE INTO schema_migrations (id, applied_at) VALUES (%s, UTC_TIMESTAMP())", (number,))
     _schema_ready = True
