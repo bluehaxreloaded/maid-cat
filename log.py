@@ -2,7 +2,7 @@ import traceback
 import discord
 import exceptions
 from discord.ext import commands
-from constants import SOAP_LOG_ID, MOD_LOG_ID, ERROR_LOG_ID
+from constants import SOAP_LOG_ID, ERROR_LOG_ID
 
 
 class LogChannelNotFound(exceptions.ChannelNotFound):
@@ -81,10 +81,6 @@ async def error_log(ctx: commands.Context, error: Exception):
         traceback.print_exception(type(error), error, error.__traceback__)
     else:  # last ditch effort to at least display SOMETHING if no error log is found for some reason
         raise ErrorLogChannelNotFound(ERROR_LOG_ID, error) from error
-
-
-def log_to_mod_log(ctx: commands.Context, title: str):
-    return log_to(ctx, MOD_LOG_ID, title)
 
 
 def log_to_soaper_log(ctx: commands.Context | discord.Interaction, title: str):
