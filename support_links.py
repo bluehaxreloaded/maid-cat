@@ -13,6 +13,7 @@ from discord.ext.bridge import BridgeOption
 
 import constants
 import db
+from channel_cleanup import delete_quietly, keep_only
 from perms import command_with_perms
 
 CHANNEL_ID = getattr(constants, "SUPPORT_INFO_CHANNEL_ID", None)
@@ -78,6 +79,16 @@ class SupportLinksCog(commands.Cog):
     async def on_ready(self):
         await self.refresh()
 
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        """Only the links embed belongs in the channel, so anything else posted there is removed."""
+        if not CHANNEL_ID or message.channel.id != CHANNEL_ID:
+            return
+        ours = message.author.id == self.bot.user.id and message.embeds and message.embeds[0].title == TITLE
+        if not ours:  # also Maidy's own replies, e.g. to an .addlink run in the channel
+            await asyncio.sleep(10)  # so a Staff command there still gets its reply, and the reply can be read
+            await delete_quietly(message)
+
     async def refresh(self) -> str | None:
         """Post or edit the embed. Returns why it couldn't, or None."""
         if not CHANNEL_ID or not db.enabled():
@@ -91,11 +102,16 @@ class SupportLinksCog(commands.Cog):
             except Exception as e:
                 return f"couldn't read the links ({e})"
             try:
+                mine = None
                 async for message in channel.history(limit=50):
                     if message.author.id == self.bot.user.id and message.embeds and message.embeds[0].title == TITLE:
-                        await message.edit(embed=embed)
-                        return None
-                await channel.send(embed=embed)
+                        mine = message
+                        break
+                if mine is None:
+                    mine = await channel.send(embed=embed)
+                else:
+                    await mine.edit(embed=embed)
+                await keep_only(channel, {mine.id})  # the old hand-written links and anything else
             except discord.Forbidden:
                 print(f"Maidy can't post in #{channel.name}. Give it Send Messages, Embed Links and Read Message History there.")
                 return f"Maidy doesn't have permission to post in {channel.mention}"

@@ -18,6 +18,7 @@ from discord.ext import commands, tasks
 import constants
 import db
 import stats
+from channel_cleanup import delete_quietly, keep_only
 
 CHANNEL_ID = getattr(constants, "STATUS_BOARD_CHANNEL_ID", None)
 STATUS_SECONDS = 60
@@ -97,6 +98,12 @@ class StatusBoardCog(commands.Cog):
         self.refresh.cancel()
 
     @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        """Only Maidy's board belongs in the channel, so anything else posted there is removed."""
+        if CHANNEL_ID and message.channel.id == CHANNEL_ID and message.author.id != self.bot.user.id:
+            await delete_quietly(message)
+
+    @commands.Cog.listener()
     async def on_ready(self):
         if CHANNEL_ID and not self.refresh.is_running():
             self.refresh.start()
@@ -135,6 +142,7 @@ class StatusBoardCog(commands.Cog):
                     self.charts_at = time.time()
                     await self._update_charts(channel.guild)
                 await self.messages[-1].edit(embed=await self._status(channel.guild))
+                await keep_only(channel, {m.id for m in self.messages})
                 self.forbidden = False
             except discord.NotFound:
                 self.messages = []  # someone deleted one, so post them again next time
