@@ -34,6 +34,7 @@ from exefs import (
     secinfo_signed,
     serial_from_secinfo,
 )
+from eshop_check import start_eshop_check
 from essential_store import delete_essential, load_essential, save_essential, stored_essentials, sweep_essentials
 from serial import (
     SERIAL_RECEIVED_TITLE,
@@ -1502,6 +1503,7 @@ class SerialNumberModal(discord.ui.Modal):
             member = await member_from_topic(interaction.channel) or interaction.user
             # Post to soap-queue first so the awaiting approval message can link to it
             queue_message = await post_to_soap_queue(interaction.channel, member)
+            start_eshop_check(queue_message, interaction.channel.id, member.id)
             await send_awaiting_approval(interaction, queue_message)
             start_auto_approve(interaction.channel, member, queue_message)
             return
@@ -1839,6 +1841,7 @@ class EssentialUploadModal(discord.ui.DesignerModal):
             complete_case_setup(interaction.channel)  # step 1 and step 2 are done now
             # Post to soap-queue first so the awaiting approval message can link to it
             queue_message = await post_to_soap_queue(interaction.channel, interaction.user)
+            start_eshop_check(queue_message, interaction.channel.id, interaction.user.id)
             await send_awaiting_approval(interaction, queue_message)
             start_auto_approve(interaction.channel, interaction.user, queue_message)
 
