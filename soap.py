@@ -1152,6 +1152,22 @@ class SoapCog(commands.Cog):  # SOAP commands
                 # Fall back error message in the channel if NNIDCog is missing
                 await channel.send("Couldn't close this channel. Please let a Developer know.")
 
+        # A slash command was deferred above, so it needs an answer or it shows "did not respond".
+        # Failures already answered it with the error.
+        if isinstance(ctx, discord.ApplicationContext):
+            try:
+                # Fetched, since the cached channel may not show the move yet
+                moved = await ctx.guild.fetch_channel(channel.id)
+            except discord.NotFound:
+                moved = None
+            except discord.HTTPException:
+                moved = channel
+            if moved is None or moved.category_id == TEMP_ARCHIVE_CATEGORY_ID:
+                try:
+                    await ctx.followup.send(f"Closed #{channel.name}.", ephemeral=True)
+                except discord.HTTPException:
+                    pass
+
     @command_with_perms(
         min_role="Soaper",
         name="boom",
