@@ -2564,11 +2564,26 @@ class SOAPAutomationCog(commands.Cog):
         if soaper is None or not _has_role_or_higher(ctx.author, soaper):
             await ctx.respond("You must be a Soaper or higher to use this.", ephemeral=True)
             return
-        data = load_essential(ctx.channel.id, helpee_id(ctx.channel))
+        uid = helpee_id(ctx.channel)
+        data = load_essential(ctx.channel.id, uid)
+        note = None
+        pending = pending_essentials.get(ctx.channel.id)
+        if data is None and pending and (uid is None or pending[0] == uid):
+            # Held back because its serial didn't match the one entered; not saved until that's fixed
+            data = pending[1]
+            note = (
+                f"This file's serial is `{serial_from_secinfo(read_essential(data)['secinfo'])}`, which doesn't match "
+                "the one entered, so it isn't saved yet. It's saved once the serial is entered again with "
+                "**Enter serial number**, which you can also do for the helpee."
+            )
         if data is None:
-            await ctx.respond("There's no essential.exefs saved for this channel's helpee.", ephemeral=True)
+            await ctx.respond(
+                "There's no essential.exefs saved for this channel's helpee. If they uploaded one with a serial "
+                "that didn't match, it's lost if Maidy restarts, so ask for it again with `.reupload`.",
+                ephemeral=True,
+            )
             return
-        await ctx.respond(file=discord.File(io.BytesIO(data), filename="essential.exefs"), ephemeral=True)
+        await ctx.respond(note, file=discord.File(io.BytesIO(data), filename="essential.exefs"), ephemeral=True)
 
     @commands.Cog.listener("on_message")
     async def block_chat_essential(self, message: discord.Message):
