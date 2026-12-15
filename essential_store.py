@@ -30,7 +30,7 @@ def _channel_files(channel_id: int) -> list[Path]:
 def _ids(path: Path) -> tuple[int, int] | None:
     """(channel ID, helpee ID) from one of our file names, or None if it isn't one."""
     channel_id, _, user_id = path.stem.partition("-")
-    if path.suffix not in (".exefs", ".tmp") or not channel_id.isdigit() or not user_id.isdigit():
+    if path.suffix not in (".exefs", ".tmp", ".pending", ".ptmp") or not channel_id.isdigit() or not user_id.isdigit():
         return None
     return int(channel_id), int(user_id)
 
@@ -84,6 +84,42 @@ def stored_essentials() -> list[tuple[int, int, float, bytes]]:
     return stored
 
 
+def _write(path: Path, tmp_suffix: str, data: bytes):
+    tmp = path.with_suffix(tmp_suffix)
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def save_pending(channel_id: int, user_id: int, data: bytes):
+    """Keep a checked essential.exefs whose serial didn't match the one entered, until the serial is fixed.
+    Kept on disk so a restart doesn't lose it, but apart from saved files, so it can't be SOAPed yet."""
+    delete_pending(channel_id)
+    _write(_folder() / f"{int(channel_id)}-{int(user_id)}.pending", ".ptmp", data)
+
+
+def load_pending(channel_id: int) -> tuple[int, bytes] | None:
+    """(helpee ID, file) held back for this channel, if there is one."""
+    for path in _folder().glob(f"{int(channel_id)}-*.pending"):
+        ids = _ids(path)
+        if ids is None:
+            continue
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except FileNotFoundError:
+            continue
+        with os.fdopen(fd, "rb") as f:
+            return ids[1], f.read()
+    return None
+
+
+def delete_pending(channel_id: int):
+    for path in _folder().glob(f"{int(channel_id)}-*.pending"):
+        path.unlink(missing_ok=True)
+
+
 def delete_essential(channel_id: int):
     """Wipe a channel's essential.exefs."""
     for path in _channel_files(channel_id):
@@ -99,7 +135,7 @@ def sweep_essentials(open_channel_ids: set[int]) -> int:
         # Only touch files this module made, in case the folder is ever pointed somewhere else
         if ids is None:
             continue
-        if path.suffix == ".exefs" and ids[0] in open_channel_ids and path.lstat().st_mtime > cutoff:
+        if path.suffix in (".exefs", ".pending") and ids[0] in open_channel_ids and path.lstat().st_mtime > cutoff:
             continue
         path.unlink(missing_ok=True)
         wiped += 1

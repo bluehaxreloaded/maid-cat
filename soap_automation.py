@@ -38,7 +38,10 @@ from exefs import (
     serial_from_secinfo,
 )
 from eshop_check import start_eshop_check
-from essential_store import delete_essential, load_essential, save_essential, stored_essentials, sweep_essentials
+from essential_store import (
+    delete_essential, delete_pending, load_essential, load_pending, save_essential, save_pending, stored_essentials,
+    sweep_essentials,
+)
 from serial import (
     SERIAL_RECEIVED_TITLE,
     describe_serial,
@@ -67,17 +70,14 @@ STEP2_TITLE = "2️⃣ Upload your essential.exefs file"
 REGION_QUESTION_TITLE = "🌍 Which region did you change your console to?"
 ESSENTIAL_RECEIVED_TITLE = "✅ essential.exefs received"
 
-# essential.exefs files that passed every check except the serial, held here until the helpee corrects it.
-# Channel ID -> (helpee ID, file)
-pending_essentials: dict[int, tuple[int, bytes]] = {}
 SOAP_REQUEST_COOLDOWN = 15  # seconds before the same essential.exefs can be sent to soap-cat again
 _last_soap_requests: dict[str, tuple[float, discord.abc.User]] = {}  # essential.exefs hash -> when and by who it was last sent
 
 
 def forget_essential(channel: discord.abc.GuildChannel):
     """Wipe a channel's essential.exefs once the channel is deleted (kept while it's archived as -cya)."""
-    pending_essentials.pop(channel.id, None)
     try:
+        delete_pending(channel.id)
         delete_essential(channel.id)
     except OSError as e:
         print(f"Could not wipe essential.exefs for #{channel.name}: {e}")
@@ -117,7 +117,7 @@ async def record_stored_consoles():
 def store_essential(channel_id: int, user_id: int, data: bytes):
     """Save a helpee's fully checked essential.exefs to disk for their channel."""
     save_essential(channel_id, user_id, data)
-    pending_essentials.pop(channel_id, None)
+    delete_pending(channel_id)
 
 
 async def reject_non_helpee(interaction: discord.Interaction) -> bool:
@@ -1536,7 +1536,7 @@ class SerialNumberModal(discord.ui.Modal):
 
         await interaction.response.defer()
         # The file from the mismatched upload; if it's gone (e.g. after a restart) they'll be asked for it again
-        pending = pending_essentials.get(interaction.channel.id) if interaction.channel else None
+        pending = load_pending(interaction.channel.id) if interaction.channel else None
         if self.correction and interaction.channel:
             if pending:
                 file_serial = serial_from_secinfo(read_essential(pending[1])["secinfo"])
@@ -1905,11 +1905,11 @@ class EssentialUploadModal(discord.ui.DesignerModal):
             )
             # Not stored yet: it's held in memory until the serial is corrected.
             # It still replaces any earlier upload, so the old file isn't used by mistake.
-            pending_essentials[interaction.channel.id] = (interaction.user.id, clean)
             try:
+                save_pending(interaction.channel.id, interaction.user.id, clean)
                 delete_essential(interaction.channel.id)
             except OSError as e:
-                print(f"Could not wipe old essential.exefs for #{interaction.channel.name}: {e}")
+                print(f"Could not hold essential.exefs for #{interaction.channel.name}: {e}")
             await interaction.followup.send(
                 content=interaction.user.mention,
                 embed=serial_mismatch_embed(),
@@ -2461,7 +2461,7 @@ class SOAPAutomationCog(commands.Cog):
         add_case_note(channel, f"{ctx.author.display_name} asked for the serial number again")
         if hasattr(ctx, "defer"):
             await ctx.respond("Asked for the serial number again.", ephemeral=True)
-        if load_essential(channel.id, uid) is not None:
+        if load_essential(channel.id, uid) is not None or load_pending(channel.id) is not None:
             embed = discord.Embed(
                 title="🔢 Please Enter Your Serial Number Again",
                 description="We need your console's serial number again. Press the button below to enter it.",
@@ -2567,7 +2567,7 @@ class SOAPAutomationCog(commands.Cog):
         uid = helpee_id(ctx.channel)
         data = load_essential(ctx.channel.id, uid)
         note = None
-        pending = pending_essentials.get(ctx.channel.id)
+        pending = load_pending(ctx.channel.id)
         if data is None and pending and (uid is None or pending[0] == uid):
             # Held back because its serial didn't match the one entered; not saved until that's fixed
             data = pending[1]
@@ -2578,8 +2578,7 @@ class SOAPAutomationCog(commands.Cog):
             )
         if data is None:
             await ctx.respond(
-                "There's no essential.exefs saved for this channel's helpee. If they uploaded one with a serial "
-                "that didn't match, it's lost if Maidy restarts, so ask for it again with `.reupload`.",
+                "There's no essential.exefs saved for this channel's helpee.",
                 ephemeral=True,
             )
             return

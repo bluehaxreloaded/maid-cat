@@ -68,3 +68,22 @@ def test_stored_essentials_lists_only_our_files(store):
     (store / "notes.txt").write_bytes(b"not ours")
     found = sorted((c, u, data) for c, u, _, data in essential_store.stored_essentials())
     assert found == [(111, 222, b"one"), (333, 444, b"two")]
+
+
+def test_pending_is_kept_apart_from_saved_files(store):
+    essential_store.save_pending(111, 222, b"held")
+    assert essential_store.load_pending(111) == (222, b"held")
+    assert essential_store.load_essential(111, 222) is None  # can't be SOAPed while held
+    assert essential_store.stored_essentials() == []
+    essential_store.save_pending(111, 222, b"newer")
+    assert essential_store.load_pending(111) == (222, b"newer")
+    essential_store.delete_pending(111)
+    assert essential_store.load_pending(111) is None
+
+
+def test_sweep_keeps_pending_of_open_channels_only(store):
+    essential_store.save_pending(1, 9, b"open")
+    essential_store.save_pending(2, 9, b"closed")
+    assert essential_store.sweep_essentials({1}) == 1
+    assert essential_store.load_pending(1) == (9, b"open")
+    assert essential_store.load_pending(2) is None
