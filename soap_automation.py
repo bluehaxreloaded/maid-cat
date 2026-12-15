@@ -44,6 +44,8 @@ from essential_store import (
 )
 from serial import (
     SERIAL_RECEIVED_TITLE,
+    other_region_note,
+    other_region_secinfo,
     describe_serial,
     entered_serial,
     find_serial,
@@ -395,6 +397,12 @@ async def send_soap_request(channel: discord.TextChannel, soaper: discord.abc.Us
     data = load_essential(channel.id, member.id)
     if data is None:
         return "There's no essential.exefs saved for this helpee."
+    try:
+        file_serial = serial_from_secinfo(read_essential(data)["secinfo"])
+    except InvalidEssential:
+        file_serial = None
+    if file_serial and other_region_secinfo(serial, file_serial):
+        serial = file_serial  # soap-cat checks the serial against the file, and Nintendo goes by the file's
     bots_only = channel.guild.get_channel(BOTS_ONLY_CHANNEL_ID)
     if bots_only is None:
         return "Could not find the bots only channel."
@@ -1542,7 +1550,9 @@ class SerialNumberModal(discord.ui.Modal):
                 file_serial = serial_from_secinfo(read_essential(pending[1])["secinfo"])
             else:
                 file_serial = await uploaded_essential_serial(interaction.channel)
-            if file_serial and not serials_match(serial, file_serial):
+            if file_serial and other_region_secinfo(serial, file_serial):
+                add_case_note(interaction.channel, other_region_note(serial, file_serial))
+            elif file_serial and not serials_match(serial, file_serial):
                 add_case_note(
                     interaction.channel,
                     f"Re-entered serial number still didn't match their essential.exefs: `{serial}`",
@@ -1898,12 +1908,17 @@ class EssentialUploadModal(discord.ui.DesignerModal):
             exefs_serial=serial_from_secinfo(essential["secinfo"]),
         )
         entered = await entered_serial(interaction.channel) if interaction.channel else None
-        if entered and not serials_match(entered, serial_from_secinfo(essential["secinfo"])):
+        file_serial = serial_from_secinfo(essential["secinfo"])
+        other_region = bool(entered) and other_region_secinfo(entered, file_serial)
+        if other_region:
+            # Not the helpee's mistake, so they aren't asked again; Soapers see both serials on the request
+            add_case_note(interaction.channel, other_region_note(entered, file_serial))
+        if entered and not other_region and not serials_match(entered, file_serial):
             add_case_note(
                 interaction.channel,
                 f"Serial number didn't match their essential.exefs: entered `{safe_note_text(entered, 20)}`",
             )
-            # Not stored yet: it's held in memory until the serial is corrected.
+            # Not stored yet: it's held apart until the serial is corrected.
             # It still replaces any earlier upload, so the old file isn't used by mistake.
             try:
                 save_pending(interaction.channel.id, interaction.user.id, clean)

@@ -63,3 +63,14 @@ def test_unknown_model_and_region_letters():
     for serial in ("HV412607576", "GW412607576", "AX412607576"):
         info = read_serial(serial)
         assert info.model is None or info.region is None
+
+
+def test_other_region_secinfo():
+    from serial import other_region_secinfo, other_region_note
+    # Japanese Old 3DS XL whose SecureInfo came from a US one
+    assert other_region_secinfo("SJH10230522", "SW41062719")
+    assert other_region_secinfo("SJH102305225", "SW41062719")  # with the sticker's check digit
+    assert not other_region_secinfo("SW41062719", "SW41062719")  # same region is a plain typo or match
+    assert not other_region_secinfo("YJH10230522", "SW41062719")  # different model isn't this
+    assert not other_region_secinfo("not a serial", "SW41062719")
+    assert "didn't match their essential.exefs" in other_region_note("SJH10230522", "SW41062719")

@@ -142,6 +142,22 @@ def serials_match(entered: str, from_file: str) -> bool:
     return len(longer) == len(shorter) + 1 and longer.startswith(shorter)
 
 
+def other_region_secinfo(entered: str, from_file: str) -> bool:
+    """Whether the file's serial is the same kind of console from another region. That's what an old region change
+    leaves behind: it copied another console's SecureInfo, which is where the essential.exefs serial comes from,
+    while the sticker and inspect.log keep the console's own serial. Nintendo goes by the file's serial."""
+    a, b = read_serial(entered or ""), read_serial(from_file or "")
+    return bool(a and b and a.serial[0] == b.serial[0] and a.region_code != b.region_code)
+
+
+def other_region_note(entered: str, from_file: str) -> str:
+    """Case note for other_region_secinfo. Keeps "didn't match their essential.exefs" so it's flagged for review."""
+    return (
+        f"Serial number didn't match their essential.exefs: entered `{entered}`, the file has `{from_file}` from "
+        "another region, likely from an old region change. Using the file's serial"
+    )
+
+
 async def entered_serial(channel: discord.TextChannel) -> str | None:
     """The serial the helpee entered in step 1, read back from the "Serial number received" message."""
     async for message in channel.history(limit=100):
