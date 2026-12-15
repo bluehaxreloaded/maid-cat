@@ -656,6 +656,21 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         help="How to update embedded essential.exefs backup"
     )
     async def updateessential(self, ctx):
+        # In a SOAP channel, the helpee gets an upload button with the steps, since files sent in the chat are removed
+        channel = ctx.channel
+        soap_cog = ctx.bot.get_cog("SOAPAutomationCog")
+        upload_here = (
+            soap_cog is not None
+            and isinstance(channel, discord.TextChannel)
+            and channel.name.endswith(SOAP_CHANNEL_SUFFIX)
+            and helpee_id(channel) is not None
+        )
+        last_steps = (
+            "9. Press **Yes, upload my essential.exefs** below and upload the new file"
+            if upload_here
+            else "9. Upload the essential.exefs file and provide your serial number below\n"
+            "10. Please wait for a Soaper to assist you"
+        )
         embed = discord.Embed(
             title="💾 Update essential.exefs",
             description=(
@@ -667,11 +682,13 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 "6. Power off your console\n"
                 "7. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
                 "8. Navigate to /gm9/out/, where essential.exefs should be located\n"
-                "9. Upload the essential.exefs file and provide your serial number below\n"
-                "10. Please wait for a Soaper to assist you"
+                + last_steps
             ),
             color=discord.Color.blue(),
         )
+        if upload_here:
+            await soap_cog._ask_reupload(ctx, "Your console's embedded backup needs to be updated first.", instructions=embed)
+            return
         await ctx.respond(embed=embed)
     
     @command_with_perms(

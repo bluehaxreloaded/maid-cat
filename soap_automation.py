@@ -2429,9 +2429,10 @@ class SOAPAutomationCog(commands.Cog):
         except Exception:
             pass  # only there during eShop maintenance
 
-    async def _ask_reupload(self, ctx, reason: str | None):
+    async def _ask_reupload(self, ctx, reason: str | None, instructions: discord.Embed | None = None):
         """Post a new upload button. The old file is wiped and any waiting soap-queue request is closed, so the old
-        upload can't be started by mistake. The new upload goes through the usual checks and posts a new request."""
+        upload can't be started by mistake. The new upload goes through the usual checks and posts a new request.
+        instructions replaces the usual step 2 steps, e.g. .updateessential's."""
         channel = ctx.channel
         uid = helpee_id(channel)
         forget_essential(channel)
@@ -2449,7 +2450,7 @@ class SOAPAutomationCog(commands.Cog):
         )
         if hasattr(ctx, "defer"):
             await ctx.respond("Asked for a new essential.exefs.", ephemeral=True)
-        await channel.send(content=f"<@{uid}>", embeds=[embed, step2_embed()], view=EssentialUploadView())
+        await channel.send(content=f"<@{uid}>", embeds=[embed, instructions or step2_embed()], view=EssentialUploadView())
 
     async def _ask_serial_again(self, ctx):
         """Ask for the serial number again. With an essential.exefs already saved, it's checked against the file and
