@@ -610,7 +610,7 @@ class TrackingCog(commands.Cog):
         await self.show_console(ctx, text)
 
     async def _lookup_user(self, ctx, text: str) -> discord.abc.User | None:
-        """The helpee a .lookup search means: a user mention or ID, the helpee of a channel mention or ID,
+        """The helpee a .lookup search means: a user mention or ID, the helpee of a channel mention, ID or name,
         or a username (a member's, or one on record for someone who left). None for anything else, such as a
         serial or a console ID."""
         if m := USER_MENTION_RE.match(text):
@@ -630,6 +630,11 @@ class TrackingCog(commands.Cog):
             row = await self._lookup_row(
                 "SELECT user_id FROM users WHERE username = %s OR display_name = %s ORDER BY updated_at DESC LIMIT 1",
                 (name, name),
+            )
+            # A channel name, which stays on record after the channel is deleted
+            row = row or await self._lookup_row(
+                "SELECT user_id FROM channels WHERE name = %s AND user_id IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+                (name.lstrip("#").lower(),),
             )
             user_ids, channel_id = ((row["user_id"],) if row else ()), None
         if channel_id is not None:
