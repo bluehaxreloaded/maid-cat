@@ -349,7 +349,7 @@ async def serial_requests(serial: str) -> list[dict]:
 
 @quiet
 async def serial_report(serial: str) -> dict | None:
-    """Everything recorded about a serial, for .serialhistory: its transfers (newest first), restrictions and the
+    """Everything recorded about a serial, for .lookup: its transfers (newest first), restrictions and the
     channels opened with it."""
     base = serial_base(serial)
     transfers = await db.fetchall(
@@ -820,7 +820,7 @@ async def console_lookup(
 
 
 def console_summary(console: dict, *, for_user: int | None = None, for_serial: str | None = None) -> str:
-    """One line about a console from console_lookup for .helpee and .serialhistory: its ID, then who else
+    """One line about a console from console_lookup for .helpee and .lookup: its ID, then who else
     used it and which other serials it had, leaving out the user or serial being looked up."""
     from exefs import console_id
 

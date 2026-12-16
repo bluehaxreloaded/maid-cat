@@ -51,7 +51,7 @@ CONSOLE_SIGHTINGS_SHOWN = 8
 
 
 def console_query(text: str) -> dict:
-    """What a .console search could mean, as console_lookup arguments. Anything it could be is searched:
+    """What a console search could mean, as console_lookup arguments. Anything it could be is searched:
     a user (mention or ID), a channel (mention or ID), a serial, or the start of a console ID."""
     text = text.strip()
     query = {}
@@ -594,8 +594,10 @@ class TrackingCog(commands.Cog):
     @command_with_perms(
         min_role="Soaper",
         name="lookup",
-        aliases=["search", "find"],
-        help="Look up a user, serial, channel or console ID: shows .helpee, .serialhistory or .console for it",
+        # the old .console and .serialhistory commands, so their names still work
+        aliases=["search", "find", "console", "consoles", "lookupconsole", "fingerprint",
+                 "serialhistory", "serialinfo", "serials", "lookupserial"],
+        help="Look up a user, serial, channel or console ID, and everything on record for it",
     )
     async def lookup(self, ctx, *, search: BridgeOption(str, "A user, user ID, serial, channel or console ID")):
         text = search.strip()
@@ -638,16 +640,8 @@ class TrackingCog(commands.Cog):
             return user
         return None
 
-    @command_with_perms(
-        min_role="Soaper",
-        name="console",
-        aliases=["consoles", "lookupconsole", "fingerprint"],
-        help="Find the consoles behind a user, serial, channel or console ID, and everyone who used them",
-    )
-    async def console(self, ctx, *, search: BridgeOption(str, "A user, user ID, serial, channel or console ID")):
-        await self.show_console(ctx, search)
-
     async def show_console(self, ctx, search: str):
+        """The consoles behind a search and everyone who used them. Shown by .lookup for a console ID."""
         if not db.enabled():
             return await self._reply(ctx, content="The database isn't set up.")
         query = console_query(search)

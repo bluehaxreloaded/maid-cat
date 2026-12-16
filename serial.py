@@ -257,16 +257,8 @@ class SerialCog(commands.Cog):
             )
         await ctx.respond(embed=embed)
 
-    @command_with_perms(
-        min_role="Soaper",
-        name="serialhistory",
-        aliases=["serialinfo", "serials", "lookupserial"],
-        help="Show every SOAP, NNID transfer and request on a serial, who it was for, and its restrictions",
-    )
-    async def serialhistory(self, ctx, serial: BridgeOption(str, "Serial number to look up")):
-        await self.show_serial_history(ctx, serial)
-
     async def show_serial_history(self, ctx, serial: str):
+        """Every SOAP, NNID transfer and request on a serial, who it was for, and its restrictions. Shown by .lookup."""
         if not db.enabled():
             await ctx.respond("Serial history needs the database, which isn't set up.", ephemeral=True)
             return
