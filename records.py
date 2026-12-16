@@ -725,7 +725,7 @@ async def record_console(
     serial = (serial or "").strip().upper()[:16]
     at = at or now()
     await db.execute(
-        """INSERT INTO console_sightings (fingerprint, user_id, channel_id, serial_base, serial, first_seen, last_seen)
+        """INSERT INTO consoles (fingerprint, user_id, channel_id, serial_base, serial, first_seen, last_seen)
            VALUES (%s, %s, %s, %s, %s, %s, %s) """
         + ("ON DUPLICATE KEY UPDATE fingerprint = fingerprint" if only_new
            else "ON DUPLICATE KEY UPDATE serial = VALUES(serial), last_seen = VALUES(last_seen)"),
@@ -741,7 +741,7 @@ async def console_history(fingerprint: str, user_id: int, serial: str | None) ->
     other_serials: [{serial, restricted}] for every serial on this console other than this one."""
     rows = await db.fetchall(
         """SELECT cs.user_id, cs.serial, cs.serial_base, cs.last_seen, u.restriction
-           FROM console_sightings cs LEFT JOIN users u ON u.user_id = cs.user_id
+           FROM consoles cs LEFT JOIN users u ON u.user_id = cs.user_id
            WHERE cs.fingerprint = %s ORDER BY cs.last_seen DESC""",
         (fingerprint,),
     )
@@ -799,7 +799,7 @@ async def console_lookup(
     if not where:
         return []
     found = await db.fetchall(
-        f"""SELECT fingerprint, MAX(last_seen) AS seen FROM console_sightings WHERE {' OR '.join(where)}
+        f"""SELECT fingerprint, MAX(last_seen) AS seen FROM consoles WHERE {' OR '.join(where)}
             GROUP BY fingerprint ORDER BY seen DESC LIMIT {CONSOLE_LOOKUP_LIMIT}""",
         tuple(params),
     )
@@ -807,7 +807,7 @@ async def console_lookup(
         return []
     fingerprints = [r["fingerprint"] for r in found]
     rows = await db.fetchall(
-        f"""SELECT cs.*, u.username, u.restriction FROM console_sightings cs
+        f"""SELECT cs.*, u.username, u.restriction FROM consoles cs
             LEFT JOIN users u ON u.user_id = cs.user_id
             WHERE cs.fingerprint IN ({', '.join(['%s'] * len(fingerprints))}) ORDER BY cs.last_seen DESC""",
         tuple(fingerprints),

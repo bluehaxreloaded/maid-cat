@@ -148,7 +148,7 @@ CREATE TABLE IF NOT EXISTS blocked_attempts (
 
 -- Consoles seen in uploaded essential.exefs files, by a one-way hash of the console's OTP. The OTP is unique to
 -- each console and never changes, even if its serial or secinfo does. The file itself is never kept here
-CREATE TABLE IF NOT EXISTS console_sightings (
+CREATE TABLE IF NOT EXISTS consoles (
     fingerprint CHAR(64) NOT NULL COMMENT 'SHA-256 of the OTP, whose first 12 characters are shown as the console ID',
     user_id BIGINT UNSIGNED NOT NULL COMMENT 'the helpee who uploaded it',
     channel_id BIGINT UNSIGNED NOT NULL,

@@ -68,6 +68,12 @@ MIGRATIONS: list[str] = [
 ]
 
 
+# Tables that were renamed, old name to new. Renamed before database.sql runs, so it doesn't create an empty one
+RENAMED_TABLES: dict[str, str] = {
+    "console_sightings": "consoles",
+}
+
+
 class DatabaseDown(Exception):
     pass
 
@@ -166,6 +172,14 @@ async def ensure_schema():
 
 async def _setup_schema():
     global _schema_ready
+    for old, new in RENAMED_TABLES.items():
+        rows = await fetchall(
+            """SELECT TABLE_NAME AS name FROM information_schema.TABLES
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s, %s)""",
+            (old, new),
+        )
+        if {r["name"] for r in rows} == {old}:
+            await execute(f"RENAME TABLE `{old}` TO `{new}`")
     statements = [s.strip() for s in SCHEMA_FILE.read_text(encoding="utf-8").split(";")]
     for statement in statements:
         lines = [l for l in statement.splitlines() if not l.strip().startswith("--")]
