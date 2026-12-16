@@ -484,6 +484,9 @@ class TrackingCog(commands.Cog):
         for s in shared:
             name = discord.utils.escape_markdown(s["username"] or str(s["user_id"]))
             flags.append(f"Serial `{s['serial']}` was also used by **{name}** (`{s['user_id']}`)")
+        alt = await records.possible_alt_of(member or user, recent_only=False)
+        if alt:
+            flags.append(records.possible_alt_text(alt).removeprefix("⚠️ "))
         if user.created_at and datetime.now(timezone.utc) - user.created_at < timedelta(days=7):
             flags.append("Account is less than 7 days old")
         if restriction_count and restriction_count["n"] and not (row and row["restriction"] != "none"):
@@ -513,6 +516,9 @@ class TrackingCog(commands.Cog):
 
         if not row and not soaper:
             embed.add_field(name="History", value="No SOAP or NNID transfers on record.", inline=False)
+            if flags:
+                embed.color = discord.Color.orange()
+                embed.add_field(name="⚠️ Flags", value="\n".join(f"• {f}" for f in flags)[:1024], inline=False)
             add_consoles()
             if notes:
                 self._add_notes_field(embed, notes, note_count["n"] if note_count else len(notes), guild)

@@ -857,24 +857,7 @@ def console_lines(console: dict) -> list[str]:
     return lines
 
 
-def _gap_text(gap: timedelta) -> str:
-    minutes = round(abs(gap).total_seconds() / 60)
-    if minutes < 60:
-        amount = f"{minutes} minute{'s' if minutes != 1 else ''}"
-    else:
-        hours = round(minutes / 60)
-        amount = f"{hours} hour{'s' if hours != 1 else ''}"
-    return f"{amount} {'after' if gap >= timedelta(0) else 'before'}"
-
-
-def possible_alt_text(alt: dict) -> str:
-    """records.possible_alt_of as a soap-queue line."""
-    what = "Their Discord account was made" if alt["what"] == "created" else "They joined the server"
-    at = int(alt["attempted_at"].timestamp())
-    return (
-        f"⚠️ {what} {_gap_text(alt['gap'])} <@{alt['user_id']}> was blocked from opening a channel "
-        f"because they're restricted (<t:{at}:f>)"
-    )
+possible_alt_text = records.possible_alt_text
 
 
 def soap_queue_embed(

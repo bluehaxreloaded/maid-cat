@@ -486,24 +486,55 @@ ALT_WINDOW_AFTER = timedelta(hours=6)
 
 
 @quiet
-async def possible_alt_of(member) -> dict | None:
+async def possible_alt_of(member, recent_only: bool = True) -> dict | None:
     """A restricted user blocked from opening a channel shortly before this member's Discord account was made or
-    they joined the server, so this could be their alt. The closest one: {user_id, attempted_at, what, gap}."""
+    they joined the server, so this could be their alt. The closest one: {user_id, attempted_at, what, gap}.
+    recent_only looks at the last 7 days of blocked attempts, for soap-queue. Without it, the attempts around
+    whenever the account was made or joined are checked, however long ago, for .helpee."""
+    times = [
+        (what, at)
+        for what, at in (("created", getattr(member, "created_at", None)), ("joined", getattr(member, "joined_at", None)))
+        if at is not None
+    ]
+    if recent_only:
+        where, params = "attempted_at > UTC_TIMESTAMP() - INTERVAL 7 DAY", []
+    elif times:
+        where = "(" + " OR ".join(["attempted_at BETWEEN %s AND %s"] * len(times)) + ")"
+        params = [d for _, at in times for d in (utc(at - ALT_WINDOW_AFTER), utc(at + ALT_WINDOW_BEFORE))]
+    else:
+        return None
     rows = await db.fetchall(
-        """SELECT user_id, attempted_at FROM blocked_attempts
-           WHERE attempted_at > UTC_TIMESTAMP() - INTERVAL 7 DAY AND user_id != %s""",
-        (member.id,),
+        f"SELECT user_id, attempted_at FROM blocked_attempts WHERE {where} AND user_id != %s",
+        (*params, member.id),
     ) or []
     best = None
-    for what, at in (("created", getattr(member, "created_at", None)), ("joined", getattr(member, "joined_at", None))):
-        if at is None:
-            continue
+    for what, at in times:
         for row in rows:
             attempted = row["attempted_at"].replace(tzinfo=timezone.utc)
             gap = at - attempted
             if -ALT_WINDOW_BEFORE <= gap <= ALT_WINDOW_AFTER and (best is None or abs(gap) < abs(best["gap"])):
                 best = {"user_id": row["user_id"], "attempted_at": attempted, "what": what, "gap": gap}
     return best
+
+
+def _gap_text(gap: timedelta) -> str:
+    minutes = round(abs(gap).total_seconds() / 60)
+    if minutes < 60:
+        amount = f"{minutes} minute{'s' if minutes != 1 else ''}"
+    else:
+        hours = round(minutes / 60)
+        amount = f"{hours} hour{'s' if hours != 1 else ''}"
+    return f"{amount} {'after' if gap >= timedelta(0) else 'before'}"
+
+
+def possible_alt_text(alt: dict) -> str:
+    """possible_alt_of as one line, for soap-queue and .helpee."""
+    what = "Their Discord account was made" if alt["what"] == "created" else "They joined the server"
+    at = int(alt["attempted_at"].timestamp())
+    return (
+        f"⚠️ {what} {_gap_text(alt['gap'])} <@{alt['user_id']}> was blocked from opening a channel "
+        f"because they're restricted (<t:{at}:f>)"
+    )
 
 
 @quiet
