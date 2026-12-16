@@ -421,10 +421,13 @@ class TrackingCog(commands.Cog):
     @command_with_perms(
         min_role="Soaper",
         name="helpee",
-        aliases=["lookup", "inspect", "history", "userinfo"],
+        aliases=["inspect", "history", "userinfo"],
         help="Show a user's SOAP and NNID history, serials, restrictions and channels",
     )
-    async def lookup(self, ctx, user: BridgeOption(discord.User, "User to inspect")):
+    async def helpee(self, ctx, user: BridgeOption(discord.User, "User to inspect")):
+        await self.show_helpee(ctx, user)
+
+    async def show_helpee(self, ctx, user: discord.abc.User):
         if not db.enabled():
             return await self._reply(ctx, content="The database isn't set up.")
         if hasattr(ctx, "defer"):
@@ -590,11 +593,61 @@ class TrackingCog(commands.Cog):
 
     @command_with_perms(
         min_role="Soaper",
+        name="lookup",
+        aliases=["search", "find"],
+        help="Look up a user, serial, channel or console ID: shows .helpee, .serialhistory or .console for it",
+    )
+    async def lookup(self, ctx, *, search: BridgeOption(str, "A user, user ID, serial, channel or console ID")):
+        text = search.strip()
+        user = await self._lookup_user(ctx, text)
+        if user is not None:
+            return await self.show_helpee(ctx, user)
+        serial_cog = self.bot.get_cog("SerialCog")
+        if serial_cog is not None and read_serial(text) is not None:
+            return await serial_cog.show_serial_history(ctx, text)
+        await self.show_console(ctx, text)
+
+    async def _lookup_user(self, ctx, text: str) -> discord.abc.User | None:
+        """The helpee a .lookup search means: a user mention or ID, the helpee of a channel mention or ID,
+        or a member's name. None for anything else, such as a serial or a console ID."""
+        if m := USER_MENTION_RE.match(text):
+            user_ids, channel_id = (int(m.group(1)),), None
+        elif m := CHANNEL_MENTION_RE.match(text):
+            user_ids, channel_id = (), int(m.group(1))
+        elif ID_RE.match(text):
+            user_ids, channel_id = (int(text),), int(text)
+        else:
+            guild = getattr(ctx, "guild", None)
+            if guild is None or read_serial(text) is not None or CONSOLE_ID_RE.match(text):
+                return None
+            return guild.get_member_named(text.lstrip("@"))
+        if channel_id is not None and db.enabled():
+            try:
+                row = await db.fetchone("SELECT user_id FROM channels WHERE channel_id = %s", (channel_id,))
+            except Exception:
+                row = None
+            if row and row["user_id"]:
+                user_ids = (row["user_id"],)
+        for user_id in user_ids:
+            user = self.bot.get_user(user_id)
+            if user is None:
+                try:
+                    user = await self.bot.fetch_user(user_id)
+                except discord.HTTPException:
+                    continue
+            return user
+        return None
+
+    @command_with_perms(
+        min_role="Soaper",
         name="console",
         aliases=["consoles", "lookupconsole", "fingerprint"],
         help="Find the consoles behind a user, serial, channel or console ID, and everyone who used them",
     )
     async def console(self, ctx, *, search: BridgeOption(str, "A user, user ID, serial, channel or console ID")):
+        await self.show_console(ctx, search)
+
+    async def show_console(self, ctx, search: str):
         if not db.enabled():
             return await self._reply(ctx, content="The database isn't set up.")
         query = console_query(search)
