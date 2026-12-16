@@ -709,6 +709,20 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         embed.set_footer(text="Ping @_themaniac if you have any questions.")
         await ctx.respond(embed=embed)
 
+    @command_with_perms(
+        name="ctrcheck",
+        help="GodMode9 script that scans consoles for issues"
+    )
+    async def ctrcheck(self, ctx):
+        embed = discord.Embed(
+            title="🕵️ Using ctrcheck to scan for issues",
+            description="There seems to be an issue that we need more information to solve. Please complete this guide that checks your console for errors so we can continue assisting you.\n\n"
+            "[**ctrcheck Guide**](<https://wiki.hacks.guide/wiki/3DS:ctrcheck>)\n\n"
+            "After completing the guide, please upload either a picture of the top screen showing the output or the `ctrcheck_latest.txt` file within the `/gm9/` folder on the SD card.",
+            color=discord.Color.blue()
+        )
+        embed.set_footer(text="After sending the output, please be patient and wait for a Soaper to read it and provide you with your next instructions.")
+        await ctx.respond(embed=embed)
 
 def setup(bot):
     bot.add_cog(TextCommandsCog(bot))
