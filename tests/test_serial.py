@@ -40,6 +40,13 @@ def test_unusual_region_codes():
     assert not read_serial("YJM12345678").unusual
 
 
+def test_jg_region_code_is_known():
+    info = read_serial("NJG10145412")
+    assert info.known_region_code
+    assert not info.unusual
+    assert describe_serial(info) == "New 2DS XL · JPN"
+
+
 def test_find_serial():
     assert find_serial("my serial is YJM123456784 thanks") == "YJM123456784"
     assert find_serial("no serial here") is None

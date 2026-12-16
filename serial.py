@@ -29,7 +29,7 @@ MODELS = {
     "N": "New 2DS XL",
 }
 REGION_CODES = [
-    "JF", "JH", "JM", "JE", "W", "B", "S",
+    "JF", "JH", "JM", "JE", "JG", "W", "B", "S",
     "EE", "EF", "EH", "EM", "EG", "AF", "AH", "AG", "AM", "UF", "UH", "KF", "KH",
     "KM", "CF", "CH", "CM", "TF", "TH", "TM",
 ]
