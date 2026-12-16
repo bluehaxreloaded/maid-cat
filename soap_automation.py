@@ -2011,7 +2011,7 @@ class EssentialUploadView(discord.ui.View):
             description=(
                 "If you're having trouble getting your `essential.exefs` file, check the following.\n\n"
                 "- If you reach the Luma3DS chainloader when holding START, select GodMode9 to continue (the red text is the selected option).\n"
-                "- If you reach the HOME menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](<https://3ds.hacks.guide/finalizing-setup>).\n"
+                "- If you reach the Home Menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](<https://3ds.hacks.guide/finalizing-setup>).\n"
                 "- The file is copied to the `gm9/out` folder on the root of your SD card.\n"
                 "- If there is more than one `essential.exefs` in `gm9/out`, delete all of them and copy it again."
             ),

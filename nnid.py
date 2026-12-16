@@ -36,7 +36,7 @@ class NNIDCog(commands.Cog):  # NNID commands
             "1. Ensure your SD card is in your target console (the console you want to transfer to)\n"
             "2. Hold START while powering on the console. This should boot you into GodMode9.\n"
             "   - If you reach the Luma3DS chainloader, select GodMode9 to continue (the red text is the selected option)\n"
-            "   - If you reach the HOME menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](https://3ds.hacks.guide/finalizing-setup)\n"
+            "   - If you reach the Home Menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](https://3ds.hacks.guide/finalizing-setup)\n"
             "3. Navigate to `[S:] SYSNAND VIRTUAL` → `essential.exefs` → `Copy to 0:/gm9/out` (select `Overwrite file(s)` if prompted)\n"
             "4. Power off your console\n"
             "5. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"

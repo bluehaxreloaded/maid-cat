@@ -371,7 +371,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         embed = discord.Embed(
             title="🔢 Finding Your System Version",
             description=(
-                "**1.** From the HOME menu, open **System Settings**.\n"
+                "**1.** From the Home Menu, open **System Settings**.\n"
                 "**2.** Your system version is shown in the bottom right of the top screen (for example, `Ver. 11.17.0-50U`).\n"
                 "**3.** Send us the full version, including the letter at the end."
             ),
@@ -474,7 +474,7 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                     "**1.** Open FBI and navigate to `Remote Install` → `Scan QR Code`\n"
                     "**2.** Scan the QR code below with the camera and press A to install.\n"
                     "**3.** After it is installed, close FBI.\n"
-                    "**4.** Select Bluehax Transporter from the HOME menu.\n"
+                    "**4.** Select Bluehax Transporter from the Home Menu.\n"
                     "**5.** Press A and type in the following Pair Code, then press OK.\n"
                     "- This is your Pair Code: **" + pair_code + "**\n"
                     "**6.** Let us know when it has been submitted and you have powered off your console."
