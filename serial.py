@@ -30,7 +30,7 @@ MODELS = {
 }
 REGION_CODES = [
     "JF", "JH", "JM", "JE", "JG", "W", "B", "S",
-    "EE", "EF", "EH", "EM", "EG", "AF", "AH", "AG", "AM", "UF", "UH", "KF", "KH",
+    "EE", "EF", "EH", "EM", "EG", "AF", "AH", "AG", "AM", "UF", "UH", "KF", "KH", "KE",
     "KM", "CF", "CH", "CM", "TF", "TH", "TM",
 ]
 REGIONS = {

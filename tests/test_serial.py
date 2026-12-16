@@ -47,6 +47,13 @@ def test_jg_region_code_is_known():
     assert describe_serial(info) == "New 2DS XL · JPN"
 
 
+def test_ke_region_code_is_known():
+    info = read_serial("NKE100227758")
+    assert info.known_region_code
+    assert info.check_digit_ok
+    assert describe_serial(info) == "New 2DS XL · KOR"
+
+
 def test_find_serial():
     assert find_serial("my serial is YJM123456784 thanks") == "YJM123456784"
     assert find_serial("no serial here") is None
