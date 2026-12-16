@@ -611,7 +611,8 @@ class TrackingCog(commands.Cog):
 
     async def _lookup_user(self, ctx, text: str) -> discord.abc.User | None:
         """The helpee a .lookup search means: a user mention or ID, the helpee of a channel mention or ID,
-        or a member's name. None for anything else, such as a serial or a console ID."""
+        or a username (a member's, or one on record for someone who left). None for anything else, such as a
+        serial or a console ID."""
         if m := USER_MENTION_RE.match(text):
             user_ids, channel_id = (int(m.group(1)),), None
         elif m := CHANNEL_MENTION_RE.match(text):
@@ -619,15 +620,20 @@ class TrackingCog(commands.Cog):
         elif ID_RE.match(text):
             user_ids, channel_id = (int(text),), int(text)
         else:
-            guild = getattr(ctx, "guild", None)
-            if guild is None or read_serial(text) is not None or CONSOLE_ID_RE.match(text):
+            if read_serial(text) is not None or CONSOLE_ID_RE.match(text):
                 return None
-            return guild.get_member_named(text.lstrip("@"))
-        if channel_id is not None and db.enabled():
-            try:
-                row = await db.fetchone("SELECT user_id FROM channels WHERE channel_id = %s", (channel_id,))
-            except Exception:
-                row = None
+            name = text.lstrip("@").strip()
+            guild = getattr(ctx, "guild", None)
+            if guild is not None and (member := guild.get_member_named(name)):
+                return member
+            # Someone who left keeps their row in users, under the name they had then
+            row = await self._lookup_row(
+                "SELECT user_id FROM users WHERE username = %s OR display_name = %s ORDER BY updated_at DESC LIMIT 1",
+                (name, name),
+            )
+            user_ids, channel_id = ((row["user_id"],) if row else ()), None
+        if channel_id is not None:
+            row = await self._lookup_row("SELECT user_id FROM channels WHERE channel_id = %s", (channel_id,))
             if row and row["user_id"]:
                 user_ids = (row["user_id"],)
         for user_id in user_ids:
@@ -639,6 +645,16 @@ class TrackingCog(commands.Cog):
                     continue
             return user
         return None
+
+    @staticmethod
+    async def _lookup_row(sql: str, params: tuple) -> dict | None:
+        """One row for .lookup, or None when the database is off or can't be read."""
+        if not db.enabled():
+            return None
+        try:
+            return await db.fetchone(sql, params)
+        except Exception:
+            return None
 
     async def show_console(self, ctx, search: str):
         """The consoles behind a search and everyone who used them. Shown by .lookup for a console ID."""
