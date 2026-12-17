@@ -366,7 +366,9 @@ class SerialCog(commands.Cog):
             await ctx.respond("Couldn't save that to the database. Please try again.", ephemeral=True)
             return
         if not added:
-            await ctx.respond(f"`{serial}` is already restricted.", ephemeral=True)
+            await ctx.respond(
+                f"`{serial}` is already restricted. Change its reason with `.restrictreason {serial} reason`.", ephemeral=True
+            )
             return
         embed = discord.Embed(
             title="⛔ Serial Restricted",

@@ -364,6 +364,19 @@ async def serial_report(serial: str) -> dict | None:
 
 
 @quiet
+async def set_serial_restriction_reason(serial: str, reason: str) -> dict | bool:
+    """Set the reason on a serial's active restriction. The restriction as it was before, or False if it has none."""
+    row = await db.fetchone(
+        "SELECT * FROM serial_restrictions WHERE serial_base = %s AND ended_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        (serial_base(serial),),
+    )
+    if not row:
+        return False
+    await db.execute("UPDATE serial_restrictions SET reason = %s WHERE id = %s", (reason[:512], row["id"]))
+    return row
+
+
+@quiet
 async def add_serial_restriction(serial: str, *, moderator_id: int, reason: str | None) -> bool:
     """Restrict a serial. False if it's already restricted."""
     if await active_serial_restriction(serial):
@@ -413,6 +426,19 @@ async def sync_user_restriction(user_id: int):
     await db.execute(
         "UPDATE users SET restriction = %s, restricted_until = %s WHERE user_id = %s", (kind, until, user_id)
     )
+
+
+@quiet
+async def set_restriction_reason(user_id: int, reason: str) -> dict | bool:
+    """Set the reason on a user's active restriction. The restriction as it was before, or False if they have none."""
+    row = await db.fetchone(
+        "SELECT * FROM restrictions WHERE user_id = %s AND ended_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        (user_id,),
+    )
+    if not row:
+        return False
+    await db.execute("UPDATE restrictions SET reason = %s WHERE id = %s", (reason[:512], row["id"]))
+    return row
 
 
 @quiet

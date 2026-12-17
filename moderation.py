@@ -8,6 +8,7 @@ from perms import command_with_perms
 import db
 import records
 from channel_state import helpee_id
+from serial import read_serial
 from constants import (
     JOIN_LEAVE_LOG_ID,
     SPAM_BOT_CHANNEL_ID,
@@ -847,6 +848,47 @@ class ModerationCog(commands.Cog):
         embed.set_footer(text=f"User ID: {user.id}")
 
         await ctx.respond(embed=embed, ephemeral=True)
+
+    @command_with_perms(
+        min_role="Staff",
+        name="restrictreason",
+        aliases=["setreason", "editreason"],
+        help="Add or change the reason on a user's or serial's restriction: .restrictreason @user|serial reason",
+    )
+    async def restrict_reason(
+        self,
+        ctx,
+        target: BridgeOption(str, "The restricted user (mention or ID) or serial"),
+        *,
+        reason: BridgeOption(str, "Why they're restricted"),
+    ):
+        if not db.enabled():
+            return await ctx.respond("Restriction reasons need the database, which isn't set up.", ephemeral=True)
+        target, reason = target.strip(), reason.strip()
+        shown = discord.utils.escape_markdown(target)[:40]
+        if m := re.match(r"^(?:<@!?(\d{15,20})>|(\d{15,20}))$", target):
+            user_id = int(m.group(1) or m.group(2))
+            what, lift = f"<@{user_id}>", f"`.unrestrict {user_id}`"
+            old = await records.set_restriction_reason(user_id, reason)
+        elif info := read_serial(target):
+            what, lift = f"`{info.serial}`", f"`.unrestrictserial {info.serial}`"
+            old = await records.set_serial_restriction_reason(info.serial, reason)
+        else:
+            return await ctx.respond(f"`{shown}` isn't a user or a serial number.", ephemeral=True)
+        if old is None:
+            return await ctx.respond("Couldn't save that to the database. Please try again.", ephemeral=True)
+        if not old:
+            return await ctx.respond(f"{what} isn't restricted.", ephemeral=True,
+                                     allowed_mentions=discord.AllowedMentions.none())
+        embed = discord.Embed(
+            title="📝 Restriction Reason Updated",
+            description=f"{what}'s restriction now has this reason. Lift it with {lift}.",
+            color=discord.Color.blue(),
+        )
+        embed.add_field(name="Reason", value=reason[:1024], inline=False)
+        if old.get("reason"):
+            embed.add_field(name="Was", value=old["reason"][:1024], inline=False)
+        await ctx.respond(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     @command_with_perms(
         min_role="Staff",
