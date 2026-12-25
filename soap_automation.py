@@ -75,6 +75,7 @@ REGION_QUESTION_TITLE = "🌍 Which region did you change your console to?"
 ESSENTIAL_RECEIVED_TITLE = "✅ essential.exefs received"
 
 SOAP_REQUEST_COOLDOWN = 15  # seconds before the same essential.exefs can be sent to soap-cat again
+_sent_to_soap_cat: dict[int, float] = {}  # channel ID -> when Maidy last asked soap-cat to soap it
 _last_soap_requests: dict[str, tuple[float, discord.abc.User]] = {}  # essential.exefs hash -> when and by who it was last sent
 
 
@@ -413,6 +414,7 @@ async def send_soap_request(channel: discord.TextChannel, soaper: discord.abc.Us
     # soap-cat reads the file straight from the essentials folder, so it never goes through Discord
     # The channel ID tells soap-cat which channel this is, so it doesn't have to find it by topic,
     # and the Soaper's ID lets it log who started the SOAP
+    _sent_to_soap_cat[channel.id] = now
     await bots_only.send(f"SOAP_REQUEST {member.id} {serial} STORED {channel.id} {soaper.id}")
     await records.update_channel(channel, soaper_id=soaper.id, serial=serial)
     add_case_note(channel, "SOAP approved and sent to soap-cat")
@@ -762,6 +764,12 @@ async def close_queue_request(guild: discord.Guild, channel_id: int, action: str
             await gray_out_request(message, action)
     except discord.HTTPException as e:
         print(f"Could not close the soap-queue request for channel {channel_id}: {e}")
+
+
+def started_by_performsoap(channel_id: int) -> bool:
+    """Whether a SOAP that just started came from /performsoap: Maidy didn't ask soap-cat for it moments ago."""
+    sent_at = _sent_to_soap_cat.pop(channel_id, None)
+    return sent_at is None or time.monotonic() - sent_at > 60
 
 
 async def mark_helpee_left(guild: discord.Guild, channel_id: int):
@@ -2829,6 +2837,9 @@ class SOAPAutomationCog(commands.Cog):
             if status_detail == "START":
                 # The transfer started, so it's approved even if nobody pressed Start SOAP
                 await mark_soap_approved(target_channel)
+                if started_by_performsoap(target_channel.id):
+                    # Start SOAP and auto-approve mark the request themselves
+                    await close_queue_request(target_channel.guild, target_channel.id, "Started with /performsoap")
                 # Send initial progress message (or reset the existing one, e.g. if the transfer is retried)
                 await self._update_progress_message(target_channel, 0, progress_footers.get("START", ""))
             elif status_detail and status_detail in progress_percentages:
