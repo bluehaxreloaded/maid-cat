@@ -37,7 +37,7 @@ def test_soonest_wait_is_first_and_serials_are_hidden():
 
 @pytest.fixture
 def ask(monkeypatch):
-    def _ask(search=None, waits=()):
+    def _ask(search=None, waits=(), soaper=True):
         said, asked = [], []
 
         async def fake_waits(*, user_id=None, serials=()):
@@ -50,6 +50,7 @@ def ask(monkeypatch):
 
         monkeypatch.setattr(tw.db, "enabled", lambda: True)
         monkeypatch.setattr(records, "transfer_waits", fake_waits)
+        monkeypatch.setattr(records, "is_soaper", lambda member: soaper)
         guild = SimpleNamespace(get_member_named=lambda name: SimpleNamespace(id=7) if name == "sam" else None)
         ctx = SimpleNamespace(author=SimpleNamespace(id=5), guild=guild, respond=respond)
         asyncio.run(tw.TransferWaitCog.cooldown.callback(tw.TransferWaitCog(None), ctx, search=search))
@@ -63,6 +64,20 @@ def test_who_is_looked_up(ask):
     assert ask("<@123456789012345678>")[0] == [(123456789012345678, ())]
     assert ask("@sam")[0] == [(7, ())]
     assert ask("cw 41234567")[0] == [(None, ("CW41234567",))]
+
+
+def test_helpees_only_see_their_own(ask):
+    mine = [_wait("CW412345678", 1), _wait("YJM12345678", 2)]
+    assert len(ask(waits=mine, soaper=False)[1].fields) == 2
+    assert ask("<@123456789012345678>", mine, soaper=False) == (
+        [], "You can only check your own consoles. Use `.cooldown` by itself to see them."
+    )
+    assert ask("@sam", mine, soaper=False)[0] == []
+    asked, embed = ask("CW41234567", mine, soaper=False)  # one of theirs, without the check digit
+    assert asked == [(5, ())] and len(embed.fields) == 1
+    asked, said = ask("SW11111111", mine, soaper=False)  # only their own records are read
+    assert asked == [(5, ())] and "isn't a console you've had SOAPed here" in said
+    assert "Couldn't read" in ask("CW41234567", None, soaper=False)[1]
 
 
 def test_answers_when_there_is_nothing_to_show(ask):

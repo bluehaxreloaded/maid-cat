@@ -1,5 +1,6 @@
 """.cooldown: how long until a console can system transfer. Nintendo allows one every 7 days, and a SOAP that wasn't a
-lottery uses it up. Anyone can use it on anyone, so serials looked up through a user are partly hidden."""
+lottery uses it up. Helpees can only check their own consoles, Soapers can check anyone's. The answer is often posted
+in a public channel, so serials are partly hidden unless one was typed."""
 
 import re
 
@@ -59,7 +60,7 @@ class TransferWaitCog(commands.Cog):
         help="See when your consoles can system transfer after a SOAP",
     )
     async def cooldown(
-        self, ctx, *, search: BridgeOption(str, "A user or a serial number (leave empty for yourself)") = None
+        self, ctx, *, search: BridgeOption(str, "A serial number (leave empty for all your consoles)") = None
     ):
         async def reply(text=None, **kwargs):
             await ctx.respond(text, allowed_mentions=discord.AllowedMentions.none(), **kwargs)
@@ -82,7 +83,20 @@ class TransferWaitCog(commands.Cog):
             shown = discord.utils.escape_markdown(text.replace("`", ""))[:40]
             return await reply(f"Couldn't find a user or serial number for `{shown}`.")
 
-        waits = await records.transfer_waits(user_id=user_id, serials=(serial,) if serial else ())
+        soaper = records.is_soaper(ctx.author)
+        if not soaper and user_id not in (None, ctx.author.id):
+            return await reply("You can only check your own consoles. Use `.cooldown` by itself to see them.")
+        if serial and not soaper:
+            # Only a serial from their own SOAPs, and the same answer whether or not it's on record for someone else
+            waits = await records.transfer_waits(user_id=ctx.author.id)
+            if waits is not None:
+                waits = [w for w in waits if w["serial_base"] == records.serial_base(serial)]
+                if not waits:
+                    return await reply(
+                        f"`{serial}` isn't a console you've had SOAPed here. Use `.cooldown` by itself to see yours."
+                    )
+        else:
+            waits = await records.transfer_waits(user_id=user_id, serials=(serial,) if serial else ())
         if waits is None:
             return await reply("Couldn't read the database. Please try again.")
         who = f"`{serial}`" if serial else f"<@{user_id}>"
