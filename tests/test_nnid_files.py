@@ -224,6 +224,18 @@ def test_messages_fit_and_hand_over_to_nniders():
         assert len(embed) < 4096 and "—" not in embed.description
 
 
+def test_target_and_source_are_always_explained():
+    from nnid_request import NNIDRequestCog
+
+    async def build():  # views need a running loop
+        return NNIDRequestCog(None)._create_nnid_request_embed_and_view()[0]
+
+    request = asyncio.run(build())
+    for embed in (nf.welcome_embed(), request):
+        assert nf.BOTH_CONSOLES in embed.description
+    assert "MOVE TO" in nf.step1_embed().description and "NOW" in nf.step2_embed().description
+
+
 def test_buttons_and_channels_share_one_copy():
     """nnid.py has to use the loaded cog's module, or their locks are separate and files could be posted twice."""
     from discord.ext import bridge

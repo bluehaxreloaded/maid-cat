@@ -4,6 +4,7 @@ import discord
 from discord.ext import commands, bridge
 from perms import command_with_perms
 from helpee import find_open_channel, restore_helpee_access, REOPENED_TITLE
+from nnid_terms import BOTH_CONSOLES, SOURCE, TARGET
 from constants import (
     REQUEST_NNID_CHANNEL_ID,
     NNID_CHANNEL_SUFFIX,
@@ -36,7 +37,7 @@ class FilesCheckView(discord.ui.View):
         if files_answer == "no":
             embed = discord.Embed(
                 title="🔒 Unable to Request NNID Transfer",
-                description="We need to have one of the following files **from your source console** to perform a transfer.\n\n"
+                description="We need to have one of the following files from your **source console** (the one your NNID is on **NOW**) to perform a transfer.\n\n"
                 "- `essential.exefs`\n"
                 "- a NAND backup\n"
                 "- `OTP.bin` and your source console's serial number\n\n"
@@ -51,7 +52,7 @@ class FilesCheckView(discord.ui.View):
         elif files_answer == "unsure":
             embed = discord.Embed(
                 title="❓ What Files Do I Need?",
-                description="To do a transfer, we need one of the following **from your source console** (the console your NNID is on now). You were asked to back up your NAND when you modded your console, so check all of your backups for one of these.",
+                description="To do a transfer, we need one of the following from your **source console** (the one your NNID is on **NOW**). You were asked to back up your NAND when you modded your console, so check all of your backups for one of these.",
                 color=discord.Color.orange(),
             )
             embed.add_field(
@@ -71,7 +72,7 @@ class FilesCheckView(discord.ui.View):
             embed.add_field(
                 name="Question 2 of 3",
                 value="Do either of the following apply to you?\n"
-                "• Your **source console** (the console where your NNID currently is) is broken or inaccessible\n"
+                "• Your **source console** (the one your NNID is on **NOW**) is broken or inaccessible\n"
                 "• Your source console is a New 3DS/2DS and you want to transfer to an Old 3DS/2DS",
                 inline=False,
             )
@@ -88,7 +89,7 @@ class BrokenConsoleCheckView(discord.ui.View):
         placeholder="Do either of the following apply to you?",
         options=[
             discord.SelectOption(
-                label="My source console is broken/inaccessible",
+                label="The console my NNID is on now (source) is broken/inaccessible",
                 value="broken",
                 emoji="✅",
             ),
@@ -112,7 +113,7 @@ class BrokenConsoleCheckView(discord.ui.View):
             # Ask why the console is inaccessible; we cannot help if sold or given away
             embed = discord.Embed(
                 title="🔍 Pre-NNID Transfer Check",
-                description="Why is your source console inaccessible?",
+                description="Why is your source console (the one your NNID is on **NOW**) inaccessible?",
                 color=discord.Color.orange(),
             )
             embed.add_field(
@@ -133,7 +134,7 @@ class BrokenConsoleCheckView(discord.ui.View):
             )
             embed.add_field(
                 name="Question 3 of 3",
-                value="Is your **target console** (the console you want to transfer to) on custom firmware?",
+                value=f"Is your **{TARGET}** (the console you want your NNID to **MOVE TO**) on custom firmware?",
                 inline=False,
             )
             embed.set_footer(text="Questions? Ask in #soap-help.")
@@ -251,7 +252,7 @@ class BrokenReasonView(discord.ui.View):
             )
             embed.add_field(
                 name="Question 3 of 3",
-                value="Is your **target console** (the console you want to transfer to) on custom firmware?",
+                value=f"Is your **{TARGET}** (the console you want your NNID to **MOVE TO**) on custom firmware?",
                 inline=False,
             )
             embed.set_footer(text="Questions? Ask in #soap-help.")
@@ -264,15 +265,15 @@ class CFWCheckView(discord.ui.View):
         self.user = user
 
     @discord.ui.select(
-        placeholder="Is your target console on custom firmware?",
+        placeholder="Is the console you're moving to on custom firmware?",
         options=[
             discord.SelectOption(
-                label="Yes, my target console is on custom firmware",
+                label="Yes, the console I'm moving to is on custom firmware",
                 value="yes",
                 emoji="✅",
             ),
             discord.SelectOption(
-                label="No, my target console is not on custom firmware",
+                label="No, the console I'm moving to is not on custom firmware",
                 value="no",
                 emoji="❌",
             ),
@@ -287,7 +288,7 @@ class CFWCheckView(discord.ui.View):
         if cfw_answer == "no":
             embed = discord.Embed(
                 title="🔒 Unable to Request NNID Transfer",
-                description="Your target console must be on custom firmware to receive an NNID transfer.\n\n"
+                description="Your target console (the one you want your NNID to **MOVE TO**) must be on custom firmware to receive an NNID transfer.\n\n"
                 "Please visit the guide below to mod your console:",
                 color=discord.Color.red(),
             )
@@ -449,7 +450,7 @@ class NNIDRequestView(discord.ui.View):
         )
         embed.add_field(
             name="Question 1 of 3",
-            value="Do you have one of the required files (see above) from your *source console*?",
+            value=f"Do you have one of the required files (see above) from your **{SOURCE}** (the one your NNID is on **NOW**)?",
             inline=False,
         )
         embed.set_footer(text="Questions? Ask in #soap-help.")
@@ -466,12 +467,13 @@ class NNIDRequestCog(commands.Cog):
         embed = discord.Embed(
             title="🔄 NNID Transfer Request",
             description="This is where you can request an NNID transfer, which moves your Nintendo Network ID from one console to another.\n\n"
+            f"{BOTH_CONSOLES}\n\n"
             "**Before requesting:**\n"
-            "- Ensure you have one of the following files from your *source console* (where the NNID currently is):\n"
+            "- Ensure you have one of the following files from your **source console** (your NNID is on it **NOW**):\n"
             "  - `essential.exefs`\n"
             "  - NAND backup\n"
             "  - `OTP.bin` and your source console's serial number\n"
-            "- Be ready to get files off your *target console* (where you want to transfer to)\n"
+            "- Be ready to get files off your **target console** (your NNID will **MOVE TO** it)\n"
             "- Have your target console's serial number ready, and your source console's if you have it\n\n"
             "We'll ask for each console's file in your channel, so you don't need to rename anything.",
             color=discord.Color.orange(),

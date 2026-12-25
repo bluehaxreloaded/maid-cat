@@ -23,13 +23,14 @@ from exefs import (
 from helpee import (
     add_case_note, complete_case_setup, helpee_id, looks_like_file_data, reset_case_setup, resolve_notes, safe_note_text,
 )
+from nnid_terms import BOTH_CONSOLES, SOURCE, TARGET
 from serial import describe_serial, read_serial, serials_match
 from soap_automation import record_console_of, reject_non_helpee
 from text_commands import _nnider_role
 from undo_soap import ConsoleError
 
-STEP1_TITLE = "1️⃣ Upload your target console's file"
-STEP2_TITLE = "2️⃣ Upload your source console's file"
+STEP1_TITLE = "1️⃣ 📥 TARGET console: the one you're moving your NNID TO"
+STEP2_TITLE = "2️⃣ 📤 SOURCE console: the one your NNID is on NOW"
 FILES_TITLE = "✅ NNID transfer files received"  # the inactivity timer also matches on this
 
 # What each source file is posted as, after SOURCE_
@@ -139,7 +140,7 @@ def check_source(found: dict[str, bytes], unknown: list[str], entered: str | Non
     ):
         raise BadFiles(
             "That's from your **target** console, which we already have. This step needs the file or serial number from "
-            "your **source** console, the one your NNID is on now."
+            "your **source** console, the one your NNID is on **NOW**."
         )
     return serial
 
@@ -172,10 +173,9 @@ def welcome_embed() -> discord.Embed:
     return discord.Embed(
         title="🔄 Welcome to your NNID Channel!",
         description=(
-            "This is where we'll perform your NNID transfer. We need files from both of your consoles, "
-            "one at a time:\n\n"
-            "- **Target console:** the one you want to move your NNID **to**\n"
-            "- **Source console:** the one your NNID is on **now**\n\n"
+            "This is where we'll move your NNID from one console to the other:\n\n"
+            f"{BOTH_CONSOLES}\n\n"
+            "We need a file from each one. We'll ask for the **target** first, then the **source**. "
             "You don't need to rename any files."
         ),
         color=discord.Color.orange(),
@@ -186,8 +186,8 @@ def step1_embed() -> discord.Embed:
     embed = discord.Embed(
         title=STEP1_TITLE,
         description=(
-            "**On your target console** (the one you want to move your NNID **to**):\n"
-            "1. Ensure your SD card is in the console\n"
+            "Use the console you want your NNID to **MOVE TO**, not the one it's on now.\n\n"
+            "1. Ensure your SD card is in your **target** console\n"
             "2. Hold **START** while powering on. This will boot you into GodMode9\n"
             "3. Navigate to `[S:] SYSNAND VIRTUAL`\n"
             "4. Select `essential.exefs`, then `Copy to 0:/gm9/out` (select `Overwrite file(s)` if prompted)\n"
@@ -196,15 +196,17 @@ def step1_embed() -> discord.Embed:
             "[FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
             "7. Press **Upload target file** below and choose `essential.exefs` from `/gm9/out/`"
         ),
-        color=discord.Color.orange(),
+        color=discord.Color.blue(),
     )
-    embed.set_footer(text="You'll also need your target console's serial number.")
+    embed.set_footer(text="You'll also need the serial number of the console you're moving your NNID to.")
     return embed
 
 
 def target_received_embed(serial: str) -> discord.Embed:
     return discord.Embed(
-        title="✅ Target console's file received", description=_console_line(serial), color=discord.Color.green()
+        title="✅ Target console's file received",
+        description=f"{_console_line(serial)}\nThis is the console your NNID will **MOVE TO**.",
+        color=discord.Color.green()
     )
 
 
@@ -212,7 +214,7 @@ def step2_embed() -> discord.Embed:
     return discord.Embed(
         title=STEP2_TITLE,
         description=(
-            "Now we need a file **from your source console** (the one your NNID is on **now**). Any one of these works:\n"
+            "Now we need a file from the **other** console, the one your NNID is on **NOW**. Any one of these works:\n"
             "- `essential.exefs`\n"
             "- `OTP.bin` and your source console's serial number\n"
             "- A cleaninty `.json` of the console\n\n"
@@ -230,9 +232,9 @@ def files_embed(target_serial: str, source: str, names: list[str]) -> discord.Em
         color=discord.Color.green(),
         timestamp=discord.utils.utcnow(),
     )
-    embed.add_field(name="Target (moving to)", value=f"{_console_line(target_serial)}\n📎 `{names[0]}`", inline=False)
+    embed.add_field(name=f"{TARGET} (moving TO)", value=f"{_console_line(target_serial)}\n📎 `{names[0]}`", inline=False)
     embed.add_field(
-        name="Source (moving from)",
+        name=f"{SOURCE} (moving FROM)",
         value="\n".join([_console_line(source), *(f"📎 `{n}`" for n in names[1:])]),
         inline=False,
     )
@@ -257,6 +259,7 @@ def source_help_embed() -> discord.Embed:
     return discord.Embed(
         title="📂 Finding Your Source Console's Files",
         description=(
+            "Your source console is the one your NNID is on **NOW**.\n\n"
             "- Check your source console's SD card, and anywhere you saved files when you modded it. "
             "`essential.exefs` is usually in `gm9/out` or next to your NAND backup.\n"
             "- If your source console still turns on and is modded, you can copy `essential.exefs` the same way as in step 1.\n"
@@ -271,8 +274,8 @@ def nand_help_embed() -> discord.Embed:
     return discord.Embed(
         title="📂 Getting essential.exefs From a NAND Backup",
         description=(
-            "NAND backups are too big to upload here, but `essential.exefs` is usually inside. You can get it with your "
-            "target console:\n"
+            "NAND backups are too big to upload here, but `essential.exefs` is usually inside. You can get your **source** "
+            "console's file out of it using your **target** console:\n"
             "1. Copy the NAND backup (`.bin`) to the `gm9` folder on your target console's SD card\n"
             "2. Hold **START** while powering on your target console to boot into GodMode9\n"
             "3. Go to `[0:] SDCARD` → `gm9` and select the NAND backup\n"
@@ -455,6 +458,7 @@ class _UploadModal(discord.ui.DesignerModal):
     """A console's files and its serial number."""
 
     which = ""  # target or source
+    meaning = ""
 
     def __init__(self, title: str, file_label: str, file_help: str, serial_help: str, max_files: int, serial_required: bool):
         self.file_upload = discord.ui.FileUpload(custom_id="nnid_files", max_values=max_files, required=True)
@@ -506,7 +510,7 @@ class _UploadModal(discord.ui.DesignerModal):
             _note(interaction.channel, f"{self.which} serial didn't match the file: entered `{entered}`, the file has `{in_file}`")
             await interaction.followup.send(
                 f"The serial number you entered is `{entered}`, but the one in the file is `{in_file}`.\n\n"
-                f"Please make sure the file is from your **{self.which}** console. If it isn't, or the serial number has a "
+                f"Please make sure the file is from your **{self.which}** console ({self.meaning}). If it isn't, or the serial number has a "
                 "typo, press the upload button again.",
                 view=UseAnywayView(locked),
                 ephemeral=True,
@@ -517,12 +521,13 @@ class _UploadModal(discord.ui.DesignerModal):
 
 class TargetUploadModal(_UploadModal):
     which = "target"
+    meaning = "the one you want your NNID to **MOVE TO**"
 
     def __init__(self):
         super().__init__(
-            title="📁 Target Console",
+            title="📥 TARGET: moving your NNID TO this one",
             file_label="essential.exefs",
-            file_help="From /gm9/out/ on the SD card of the console you want to move your NNID to.",
+            file_help="From /gm9/out/ on the SD card of the console you want your NNID to MOVE TO.",
             serial_help="On the sticker on the console: 2-3 letters, then 8 or 9 digits.",
             max_files=1,
             serial_required=True,
@@ -533,7 +538,7 @@ class TargetUploadModal(_UploadModal):
         match = identify(data, name)
         if match is None or match[0] != "essential":
             raise BadFiles(
-                "That isn't a valid `essential.exefs`. Please copy `essential.exefs` from your **target** console again "
+                "That isn't a valid `essential.exefs`. Please copy `essential.exefs` from your **target** console (the one you want your NNID to **MOVE TO**) again "
                 "and upload the one from `/gm9/out/`."
             )
         clean = match[1]
@@ -549,12 +554,13 @@ class TargetUploadModal(_UploadModal):
 
 class SourceUploadModal(_UploadModal):
     which = "source"
+    meaning = "the one your NNID is on **NOW**"
 
     def __init__(self):
         super().__init__(
-            title="📁 Source Console",
+            title="📤 SOURCE: your NNID is on this one NOW",
             file_label="essential.exefs, OTP.bin or .json",
-            file_help="From the console your NNID is on now. You can add its other files too.",
+            file_help="From the console your NNID is on NOW. You can add its other files too.",
             serial_help="Only needed if you're uploading an OTP.bin.",
             max_files=10,
             serial_required=False,
@@ -599,7 +605,7 @@ class TargetUploadView(discord.ui.View):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Upload target file", style=discord.ButtonStyle.success, emoji="📁", custom_id="nnid_target_upload"
+        label="Upload target file", style=discord.ButtonStyle.success, emoji="📥", custom_id="nnid_target_upload"
     )
     async def upload(self, button: discord.ui.Button, interaction: discord.Interaction):
         if await reject_non_helpee(interaction) or await _files_done(interaction):
@@ -619,7 +625,7 @@ class SourceUploadView(discord.ui.View):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Upload source file", style=discord.ButtonStyle.success, emoji="📁", custom_id="nnid_source_upload"
+        label="Upload source file", style=discord.ButtonStyle.success, emoji="📤", custom_id="nnid_source_upload"
     )
     async def upload(self, button: discord.ui.Button, interaction: discord.Interaction):
         if await reject_non_helpee(interaction) or await _files_done(interaction):
