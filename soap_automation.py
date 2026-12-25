@@ -2697,6 +2697,10 @@ class SOAPAutomationCog(commands.Cog):
             )
             return
         await ctx.respond(note, file=discord.File(io.BytesIO(data), filename="essential.exefs"), ephemeral=True)
+        try:
+            await log_to_soaper_log(ctx, f"Got essential.exefs from #{ctx.channel.name}")
+        except Exception as e:
+            print(f"Could not log /essential by {ctx.author} in #{ctx.channel.name}: {e!r}")
 
     @commands.Cog.listener("on_message")
     async def block_chat_essential(self, message: discord.Message):
