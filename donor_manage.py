@@ -75,9 +75,9 @@ def donor_embed(donor: dict, now: float) -> discord.Embed:
     explained = {
         "ready": "It can be used right away.",
         "cooling": f"It can be used <t:{ready_at(donor)}:R>.",
-        "in_use": "A SOAP is using it. If no SOAP is running, one failed partway and left it like this: "
+        "in_use": "A SOAP is using it. If no SOAP is running, Soapy was stopped partway through one: "
         "disable it, then enable it to use it again.",
-        "broken": "It was turned off automatically after an error. It can be enabled to try it again.",
+        "broken": "A system transfer with it failed, so it was turned off. Enable it to try it again.",
         "disabled": "A Soaper turned it off, so SOAPs won't use it.",
         "unknown": f"Its status is {donor['status']}, which isn't one Maidy knows.",
     }[state]
