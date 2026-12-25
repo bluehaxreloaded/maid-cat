@@ -18,13 +18,13 @@ from console_check import read_console
 from donor_upload import MAX_JSON_SIZE
 from essential_store import delete_target, load_target, save_target
 from exefs import (
-    KNOWN_FILES, InvalidEssential, read_essential, rebuild_essential, secinfo_signed, serial_from_secinfo,
+    KNOWN_FILES, InvalidEssential, read_essential, rebuild_essential, region_from_secinfo, secinfo_signed, serial_from_secinfo,
 )
 from helpee import (
     add_case_note, complete_case_setup, helpee_id, looks_like_file_data, reset_case_setup, resolve_notes, safe_note_text,
 )
 from nnid_terms import BOTH_CONSOLES, SOURCE, TARGET
-from serial import describe_serial, read_serial, serials_match
+from serial import describe_serial, read_serial, serials_match, system_region
 from soap_automation import record_console_of, reject_non_helpee
 from text_commands import _nnider_role
 from undo_soap import ConsoleError
@@ -84,14 +84,17 @@ def identify(data: bytes, filename: str) -> tuple[str, bytes] | None:
     return None
 
 
+def source_secinfo(found: dict[str, bytes]) -> bytes | None:
+    if "essential" in found:
+        return read_essential(found["essential"])["secinfo"]
+    if "json" in found:
+        return read_console(found["json"], "console.json")["secinfo"]
+    return found.get("secinfo")
+
+
 def source_serial(found: dict[str, bytes]) -> str | None:
     """The serial in the source's files, if one of them has it."""
-    if "essential" in found:
-        secinfo = read_essential(found["essential"])["secinfo"]
-    elif "json" in found:
-        secinfo = read_console(found["json"], "console.json")["secinfo"]
-    else:
-        secinfo = found.get("secinfo")
+    secinfo = source_secinfo(found)
     return (serial_from_secinfo(secinfo) or None) if secinfo else None
 
 
@@ -225,11 +228,27 @@ def step2_embed() -> discord.Embed:
     )
 
 
-def files_embed(target_serial: str, source: str, names: list[str]) -> discord.Embed:
+def region_check(target_secinfo: bytes, source_info: bytes | None, serial: str) -> tuple[bool, str]:
+    """Whether both consoles have the same region, which an NNID transfer needs, and what to say about it.
+    An OTP.bin has no region, so that goes by the serial."""
+    target = region_from_secinfo(target_secinfo)
+    source = region_from_secinfo(source_info) if source_info else system_region(read_serial(serial))
+    guess = "" if source_info or not source else " (going by its serial number)"
+    if target and target == source:
+        return True, f"✅ Both are {target}{guess}"
+    problem = "They don't match" if target and source else "Couldn't tell if they match"
+    return False, (
+        f"⚠️ {problem}. The target is {target or 'unknown'} and the source is {source or 'unknown'}{guess}. "
+        "An NNIDer has to check this before the transfer."
+    )
+
+
+def files_embed(target_serial: str, source: str, names: list[str], regions: tuple[bool, str]) -> discord.Embed:
+    same_region, region_text = regions
     embed = discord.Embed(
         title=FILES_TITLE,
         description="We have the files from both consoles. Please wait for an NNIDer to help you.",
-        color=discord.Color.green(),
+        color=discord.Color.green() if same_region else discord.Color.orange(),
         timestamp=discord.utils.utcnow(),
     )
     embed.add_field(name=f"{TARGET} (moving TO)", value=f"{_console_line(target_serial)}\n📎 `{names[0]}`", inline=False)
@@ -238,6 +257,7 @@ def files_embed(target_serial: str, source: str, names: list[str]) -> discord.Em
         value="\n".join([_console_line(source), *(f"📎 `{n}`" for n in names[1:])]),
         inline=False,
     )
+    embed.add_field(name="🌍 Regions", value=region_text, inline=False)
     return embed
 
 
@@ -345,13 +365,14 @@ async def take_source(
     entered: str | None = None,
 ):
     """Both consoles' files are in, so post them and let the NNIDers know. Call with the lock held."""
-    target_serial = serial_from_secinfo(read_essential(target)["secinfo"])
+    target_secinfo = read_essential(target)["secinfo"]
+    target_serial = serial_from_secinfo(target_secinfo)
     files = {"TARGET_essential.exefs": target}
     files |= {f"SOURCE_{name}": found[kind] for kind, name in FILE_NAMES.items() if kind in found}
     role = _nnider_role(channel.guild)
     await channel.send(
         content=role.mention if role else None,
-        embed=files_embed(target_serial, serial, list(files)),
+        embed=files_embed(target_serial, serial, list(files), region_check(target_secinfo, source_secinfo(found), serial)),
         files=[discord.File(io.BytesIO(data), filename=name) for name, data in files.items()],
         allowed_mentions=discord.AllowedMentions(roles=True, users=False),
     )

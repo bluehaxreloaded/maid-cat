@@ -133,6 +133,15 @@ def console_id(fingerprint: str) -> str:
     return fingerprint[:CONSOLE_ID_LENGTH]
 
 
+# Region byte in secinfo. Australian consoles are European ones inside.
+SECINFO_REGIONS = {0: "JPN", 1: "USA", 2: "EUR", 3: "EUR", 4: "CHN", 5: "KOR", 6: "TWN"}
+
+
+def region_from_secinfo(secinfo: bytes) -> str | None:
+    """The console's region, which a region change can make different from its serial's."""
+    return SECINFO_REGIONS.get(secinfo[0x100])
+
+
 def serial_from_secinfo(secinfo: bytes) -> str:
     """Serial number stored in secinfo (same place soap-cat reads it from)."""
     return secinfo[0x102:0x112].replace(b"\x00", b"").decode("ascii", errors="ignore").strip().upper()

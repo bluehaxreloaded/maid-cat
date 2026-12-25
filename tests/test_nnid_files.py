@@ -167,6 +167,28 @@ def test_restricted_serial_only_goes_to_the_log(monkeypatch):
     assert [f.value for f in sent[0].fields] == [f"`{SOURCE_SERIAL}`", "<@7>", "Sold it"]
 
 
+@pytest.mark.parametrize("target, source, serial, same, text", [
+    (1, 1, "YW10000000", True, "Both are USA"),
+    (2, 3, "YW10000000", True, "Both are EUR"),  # Australian consoles are European
+    (1, 0, "YW10000000", False, "The target is USA and the source is JPN."),  # the file wins over the serial
+    (1, None, "YW10000000", True, "Both are USA (going by its serial number)"),
+    (2, None, "YW10000000", False, "The target is EUR and the source is USA (going by its serial number)"),
+    (9, 1, "YW10000000", False, "Couldn't tell"),
+])
+def test_region_check(target, source, serial, same, text):
+    def info(region):
+        return bytes(0x100) + bytes([region]) + bytes(0x10)
+
+    ok, said = nf.region_check(info(target), None if source is None else info(source), serial)
+    assert ok is same and text in said
+
+
+def test_region_is_on_the_files_message(room):
+    do_step1(room)
+    submit(room, nf.SourceUploadModal, Upload("essential.exefs", SOURCE))
+    assert room.posts[1].embeds[0].fields[2].value == "✅ Both are JPN"  # region byte 0 in the test files
+
+
 def test_otp_with_serial_and_extras(room):
     do_step1(room)
     otp = Upload("whatever.mem", OTHER_OTP)
