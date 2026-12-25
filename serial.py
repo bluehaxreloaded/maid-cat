@@ -47,6 +47,18 @@ REGIONS = {
 UNUSUAL_REGION_CODES = ["UF", "UH", "CF", "CH", "CM"]
 
 
+# The region a console's own system data gives for each serial region letter. Australian and UK consoles are European
+# ones inside, and Brazilian and Middle East / Southeast Asian ones are American.
+SYSTEM_REGIONS = {
+    "W": "USA", "B": "USA", "S": "USA", "J": "JPN", "E": "EUR", "A": "EUR", "U": "EUR", "K": "KOR", "T": "TWN", "C": "CHN",
+}
+
+
+def system_region(info: "SerialInfo | None") -> str | None:
+    """The region a console with this serial should have in its system data, or None if the serial doesn't say."""
+    return SYSTEM_REGIONS.get(info.region_code[0]) if info and info.known_region_code else None
+
+
 def clean_serial(text: str) -> str:
     """Serial as typed, uppercased with spaces removed (e.g. "YJM12345678 4"),
     and O/I/L typed in place of 0/1 in the digits corrected."""

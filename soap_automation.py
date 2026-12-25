@@ -890,7 +890,7 @@ def soap_queue_embed(
     embed.add_field(name="Username", value=member.name, inline=True)
     embed.add_field(name="Serial Number", value=f"`{serial}`" if serial else "Not found", inline=True)
     region = info.region if info and info.region else "Unknown"
-    embed.add_field(name="Region", value=f"{region} ({info.model})" if info and info.model else region, inline=True)
+    embed.add_field(name="Console Region", value=f"{region} ({info.model})" if info and info.model else region, inline=True)
     embed.add_field(
         name="Signed by Nintendo",
         value={True: "✅ Yes", False: "❌ No"}.get(signed, "➖ Not checked"),

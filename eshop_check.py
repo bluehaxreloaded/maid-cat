@@ -13,7 +13,8 @@ import discord
 
 from donor_upload import SimpleCtrDevice, json_from_essential
 from essential_store import load_essential
-from exefs import InvalidEssential
+from exefs import InvalidEssential, read_essential, serial_from_secinfo
+from serial import read_serial, system_region
 
 try:
     from cleaninty.ctr.soap import helpers
@@ -39,16 +40,18 @@ def check_eshop(console: str) -> dict:
     }
 
 
-def eshop_text(result: dict) -> str:
-    """The field's text, like "Account in USA (US), console from JPN"."""
+def eshop_text(result: dict, serial: str | None = None) -> str:
+    """The field's text, like "Account in USA (US)". The request already shows the console's region from its serial,
+    so the one in the file is only added when it isn't what the serial says."""
     if result["has_account"]:
         text = f"Account in {result['region']}" + (f" ({result['country']})" if result["country"] else "")
         if result["expired"]:
             text += ", registration expired"
     else:
         text = "No eShop account"
-    if result["console_region"]:
-        text += f"\n-# Console from {result['console_region']}"
+    region = {"AUS": "EUR"}.get(result["console_region"], result["console_region"])
+    if region and region != system_region(read_serial(serial or "")):
+        text += f"\n-# essential.exefs says the console is {result['console_region']}"
     return text
 
 
@@ -61,7 +64,8 @@ async def add_eshop_check(queue_message: discord.Message, channel_id: int, user_
         return
     try:
         console = json_from_essential(data)
-        text = eshop_text(await asyncio.to_thread(check_eshop, console))
+        serial = serial_from_secinfo(read_essential(data)["secinfo"])
+        text = eshop_text(await asyncio.to_thread(check_eshop, console), serial)
     except InvalidEssential:
         return
     except Exception as e:
