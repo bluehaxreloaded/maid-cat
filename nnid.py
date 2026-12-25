@@ -1,6 +1,7 @@
 import discord
 import records
 import asyncio
+import nnid_files
 from perms import command_with_perms
 from helpee import (
     channel_name_for,
@@ -27,32 +28,8 @@ class NNIDCog(commands.Cog):  # NNID commands
         self.bot = bot
 
     async def create_nnid_interface(self, channel, user):
-        """Create the welcome embed for new NNID channels"""
-        # Welcome embed
-        embed = discord.Embed(
-            title="🔄 Welcome to your NNID Channel!",
-            description="This is where we'll perform your NNID transfer. To get started, please follow the instructions below:\n\n"
-            "**📋 Step-by-Step Instructions**\n"
-            "1. Ensure your SD card is in your target console (the console you want to transfer to)\n"
-            "2. Hold START while powering on the console. This should boot you into GodMode9.\n"
-            "   - If you reach the Luma3DS chainloader, select GodMode9 to continue (the red text is the selected option)\n"
-            "   - If you reach the HOME Menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](https://3ds.hacks.guide/finalizing-setup)\n"
-            "3. Navigate to `[S:] SYSNAND VIRTUAL` → `essential.exefs` → `Copy to 0:/gm9/out` (select `Overwrite file(s)` if prompted)\n"
-            "4. Power off your console\n"
-            "5. Insert your SD card into your PC or connect to your console via [FTPD](<https://wiki.hacks.guide/wiki/3DS:FTP>). If you don't have a PC, let us know\n"
-            "6. Navigate to `/gm9/out/`, where `essential.exefs` should be located\n"
-            "7. Rename the `essential.exefs` file to `TARGET_essential.exefs` and upload it to this channel\n"
-            "8. Provide your source console's serial number below if you have it (you need it if you only have an `OTP.bin`)\n"
-            "9. Provide your target console's serial number below\n"
-            "10. Locate your previous console's `essential.exefs`\n"
-            "    - If you only have a NAND backup or an `OTP.bin`, let us know and we will give you further instructions.\n"
-            "    - If you can't find an `essential.exefs`, NAND backup, or `OTP.bin`, we can't do the NNID transfer. Let us know if you need help looking.\n"
-            "11. Rename the file to `SOURCE_essential.exefs` and upload it to this channel\n"
-            "12. Please wait for an NNIDer to help you",
-            color=discord.Color.orange(),
-        )
-        # Send with mention
-        await channel.send(content=user.mention, embed=embed)
+        """The welcome message for new NNID channels, which asks for the first file"""
+        await nnid_files.start(channel, user)
 
         # Send late night delay warning if applicable
         if is_late_night_hours():

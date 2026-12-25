@@ -40,7 +40,7 @@ from exefs import (
 )
 from eshop_check import start_eshop_check
 from essential_store import (
-    delete_essential, delete_pending, load_essential, load_pending, save_essential, save_pending, stored_essentials,
+    delete_essential, delete_pending, delete_target, load_essential, load_pending, save_essential, save_pending, stored_essentials,
     sweep_essentials,
 )
 from serial import (
@@ -87,6 +87,7 @@ def forget_essential(channel: discord.abc.GuildChannel):
     """Wipe a channel's essential.exefs once the channel is deleted (kept while it's archived as -cya)."""
     try:
         delete_pending(channel.id)
+        delete_target(channel.id)
         delete_essential(channel.id)
     except OSError as e:
         print(f"Could not wipe essential.exefs for #{channel.name}: {e}")
@@ -1965,8 +1966,7 @@ async def accept_essential(
         essential_uploaded_at=records.now(),
         exefs_serial=file_serial,
     )
-    is_soap = records.channel_kind(channel) != "NNID"  # an NNID channel has no serial step or soap-queue request
-    entered = await entered_serial(channel) if is_soap else None
+    entered = await entered_serial(channel)
     if entered and not serials_match(entered, file_serial):
         add_case_note(
             channel,
@@ -1984,7 +1984,7 @@ async def accept_essential(
         return True
 
     # Transporter can be used before step 1, so hold the file until there's a serial to check it against
-    needs_serial = from_transporter and is_soap and not entered
+    needs_serial = from_transporter and not entered
     try:
         (save_pending if needs_serial else store_essential)(channel.id, user.id, clean)
     except OSError as e:
@@ -2008,7 +2008,7 @@ async def accept_essential(
         await send(content=user.mention, embed=received_embed)
     else:
         await send(embed=received_embed)
-    if needs_serial or not is_soap:
+    if needs_serial:
         return True
     if entered:
         resolve_setup_notes(channel, essential_signed(channel.id, user.id))
@@ -2040,9 +2040,13 @@ async def receive_from_transporter(channel: discord.TextChannel, data: bytes):
     if member is None:
         print(f"Got an essential.exefs from Transporter for #{channel.name}, but its helpee isn't in the server")
         return
+    if records.channel_kind(channel) == "NNID":
+        from nnid_files import receive_from_transporter as receive_nnid_file  # it uses this module
+
+        await receive_nnid_file(channel, member, data)
+        return
     # After .reset the setup isn't complete anymore, so a new file is wanted even with the old one still saved
-    done = channel_state.setup_complete(channel.id) or records.channel_kind(channel) == "NNID"
-    if done and load_essential(channel.id, member.id) is not None:
+    if channel_state.setup_complete(channel.id) and load_essential(channel.id, member.id) is not None:
         # A pair code is only 4 digits, so it can't replace a file that's already been accepted
         await channel.send(
             f"{member.mention} We already have your `essential.exefs`, so the one just sent with Bluehax Transporter "
@@ -2548,7 +2552,7 @@ class SOAPAutomationCog(commands.Cog):
         min_role="Soaper",
         name="reset",
         aliases=["resetchannel", "testsoap", "soaptest", "testsoapflow"],
-        help="Restart the SOAP channel setup, or just one step: everything, serial, essential or eshop",
+        help="Restart the channel setup, or in SOAP channels just one step: serial, essential or eshop",
     )
     async def reset(
         self,
@@ -2561,6 +2565,17 @@ class SOAPAutomationCog(commands.Cog):
         ) = "everything",
     ):
         """Run create_soap_interface in the current channel for its helpee, or ask one step again."""
+        if records.channel_kind(ctx.channel) == "NNID" and helpee_id(ctx.channel):
+            # An NNID channel's steps are its two consoles' files, asked for from the start
+            from nnid_files import restart
+
+            member = await member_from_topic(ctx.channel)
+            if member is None:
+                await ctx.respond("This channel's helpee isn't in the server.", ephemeral=True)
+                return
+            await ctx.respond("Asking for both consoles' files again...", ephemeral=True)
+            await restart(ctx.channel, member)
+            return
         step = (step or "everything").lower()
         if step not in RESET_STEPS:
             await ctx.respond(f"`{step}` isn't a step. Use one of: {', '.join(f'`{s}`' for s in RESET_STEPS)}.", ephemeral=True)

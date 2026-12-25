@@ -16,7 +16,6 @@ bot.load_extension("soap_request")
 bot.load_extension("soap_automation")
 # bot.load_extension("dynamic_cmds")
 bot.load_extension("text_commands")
-bot.load_extension("nnid")
 bot.load_extension("nnid_request")
 bot.load_extension("tracker")
 bot.load_extension("soap_helper")
@@ -37,6 +36,9 @@ bot.load_extension("eshop_maintenance")
 bot.load_extension("transporter")
 bot.load_extension("transfer_wait")
 bot.load_extension("console_check")
+# After everything they import, since loading a cog that was already imported makes a second copy of it
+bot.load_extension("nnid_files")
+bot.load_extension("nnid")
 
 
 @bot.event  # actually show things on error

@@ -472,7 +472,8 @@ class NNIDRequestCog(commands.Cog):
             "  - NAND backup\n"
             "  - `OTP.bin` and your source console's serial number\n"
             "- Be ready to get files off your *target console* (where you want to transfer to)\n"
-            "- Have your target console's serial number ready, and your source console's if you have it",
+            "- Have your target console's serial number ready, and your source console's if you have it\n\n"
+            "We'll ask for each console's file in your channel, so you don't need to rename anything.",
             color=discord.Color.orange(),
         )
         embed.set_footer(text="Click the button below to request an NNID transfer.")
