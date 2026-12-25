@@ -1,4 +1,4 @@
-"""/soapcheck and /donor: see soap-cat's donor pool, and rename a donor or turn it on and off.
+"""/donors (or /soapcheck) and /donor: see soap-cat's donor pool, and rename a donor or turn it on and off.
 These used to be soap-cat's /soapcheck, /donorinfo, /renamedonor, /disabledonor and /enabledonor.
 
 Maidy and soap-cat share the database, so changes here apply to soap-cat's next SOAP. /uploaddonor is in donor_upload.py.
@@ -20,7 +20,7 @@ VIEW_SECONDS = 600
 NOT_SOAPER = "You must be a Soaper or higher to use this."
 NO_DATABASE = "The database isn't responding, so donors can't be checked right now. Please try again in a minute."
 
-# What each state is called, in the order /soapcheck lists them
+# What each state is called, in the order /donors lists them
 STATES = {
     "ready": "✅ Ready",
     "cooling": "⏳ Cooling Down",
@@ -44,7 +44,7 @@ def donor_state(donor: dict, now: float) -> str:
 
 
 def pool_pages(donors: list[dict], now: float) -> list[discord.Embed]:
-    """The whole pool for /soapcheck: ready donors first, then cooling down ones by how soon they're ready."""
+    """The whole pool for /donors: ready donors first, then cooling down ones by how soon they're ready."""
     order = list(STATES)
     rows = sorted(((donor_state(d, now), d) for d in donors), key=lambda r: (order.index(r[0]), ready_at(r[1]), r[1]["name"]))
     counts = {state: sum(1 for s, _ in rows if s == state) for state in STATES}
@@ -283,14 +283,22 @@ class DonorManageCog(commands.Cog):
         await ctx.defer(ephemeral=True)
         return True
 
-    @discord.slash_command(name="soapcheck", description="See which donors are ready for a SOAP")
+    @discord.slash_command(name="donors", description="See which donors are ready for a SOAP")
+    async def donors(self, ctx: discord.ApplicationContext):
+        await self._show_pool(ctx)
+
+    # Slash commands can't have aliases, so soap-cat's old name for it is its own command
+    @discord.slash_command(name="soapcheck", description="See which donors are ready for a SOAP (same as /donors)")
     async def soapcheck(self, ctx: discord.ApplicationContext):
+        await self._show_pool(ctx)
+
+    async def _show_pool(self, ctx: discord.ApplicationContext):
         if not await self._ready(ctx):
             return
         try:
             donors = await db.fetchall("SELECT name, last_transferred, status FROM donors")
         except Exception as e:
-            print(f"/soapcheck could not read the donors: {e!r}")
+            print(f"/donors could not read the donors: {e!r}")
             await ctx.respond(NO_DATABASE, ephemeral=True)
             return
         pages = pool_pages(donors, time.time())
@@ -313,7 +321,7 @@ class DonorManageCog(commands.Cog):
             await ctx.respond(NO_DATABASE, ephemeral=True)
             return
         if donor is None:
-            await ctx.respond("There's no donor with that name. Use `/soapcheck` to see them all.", ephemeral=True)
+            await ctx.respond("There's no donor with that name. Use `/donors` to see them all.", ephemeral=True)
             return
         view = DonorView(donor)
         view.ctx = ctx

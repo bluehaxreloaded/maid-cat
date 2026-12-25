@@ -49,3 +49,20 @@ def test_buttons_for_each_status():
         return [await buttons(s) for s in (0, 1, 3, 5)]
 
     assert asyncio.run(run()) == [("Disable", False), ("Enable", False), ("Enable", False), ("Disable Anyway", True)]
+
+
+def test_donors_and_its_other_names():
+    """/donors and /soapcheck are the pool; .donors in chat is still how to donate a console, now also /donate."""
+    import discord
+    from discord.ext import bridge
+
+    async def load():
+        bot = bridge.Bot(command_prefix=".", intents=discord.Intents.default())
+        for name in ("donor_manage", "text_commands"):
+            bot.load_extension(name)
+        return bot
+
+    bot = asyncio.run(load())
+    slash = [c.name for c in bot.pending_application_commands]
+    assert all(slash.count(name) == 1 for name in ("donors", "soapcheck", "donor", "donate"))
+    assert bot.get_command("donors") is bot.get_command("donate")

@@ -542,8 +542,9 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
         )
         await ctx.respond(embed=embed)
 
-    @command_with_perms(name="donors", help="How to donate consoles for SOAPs")
-    async def donors(self, ctx):
+    # Typing .donors still works; /donors is the donor pool (see donor_manage.py)
+    @command_with_perms(name="donate", aliases=["donors"], help="How to donate consoles for SOAPs")
+    async def donate(self, ctx):
         embed = discord.Embed(
             title="🎁 Donating Consoles for SOAPs",
             description=(
