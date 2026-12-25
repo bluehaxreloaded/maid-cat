@@ -134,3 +134,49 @@ def test_nested_links_never_end_up_inside_an_href():
         html = render_markdown(text, Resolver())
         for href in html.split('href="')[1:]:
             assert "<" not in href.split('"')[0]
+
+
+def _left_step(*steps, kind="SOAP"):
+    """Where the summary says the helpee left, with these (title, minutes[, edited minutes]) embeds and leaving at 10."""
+    from helpee import HELPEE_LEFT_TITLE
+
+    messages = [msg(1, MAIDY, "<@1>", [discord.Embed(title=f"🧼 Welcome to your {kind} Channel!")])]
+    for i, (title, minutes, *edited) in enumerate([*steps, (HELPEE_LEFT_TITLE, 10)], 2):
+        messages.append(msg(i, MAIDY, "", [discord.Embed(title=title)], minutes=minutes))
+        if edited:
+            messages[-1].edited_at = NOW + timedelta(minutes=edited[0])
+    messages.sort(key=lambda m: m.created_at)
+    return summary(channel("a-soap🧼"), messages)
+
+
+def test_helpee_left_says_how_far_they_got():
+    from serial import SERIAL_RECEIVED_TITLE
+    from soap_automation import APPROVED_TITLE, ESSENTIAL_RECEIVED_TITLE
+
+    one, two = (SERIAL_RECEIVED_TITLE, 1), (ESSENTIAL_RECEIVED_TITLE, 2)
+    done = "🎉 SOAP Transfer Complete"
+    assert _left_step().left_step == "before step 1 (serial number)"
+    assert _left_step(one).left_step == "after step 1 (serial number), before step 2 (essential.exefs)"
+    assert _left_step(one, two).left_step == "after step 2 (essential.exefs), before it was approved"
+    assert _left_step(one, two, (APPROVED_TITLE, 3, 20)).left_step == "after step 2 (essential.exefs), before it was approved"
+    assert _left_step(one, two, (APPROVED_TITLE, 3, 5)).left_step == "after it was approved, before the SOAP was done"
+    assert _left_step(one, two, (done, 20)).left_step == "after step 2 (essential.exefs), before the SOAP was done"
+    assert _left_step(one, two, (done, 5)).left_step == "after the SOAP was done"
+
+
+def test_helpee_who_came_back_is_not_flagged():
+    from helpee import HELPEE_LEFT_TITLE
+
+    ch = channel("a-soap🧼")
+    channel_state.remember(ch.id, 1)
+    left = msg(1, MAIDY, "", [discord.Embed(title=HELPEE_LEFT_TITLE)])
+    assert summary(ch, [left]).left_at is not None
+    assert summary(ch, [left, msg(2, HELPEE, "im back", minutes=5)]).left_at is None
+
+
+def test_mismatch_issue_is_resolved_with_its_note():
+    ch = channel("a-soap🧼")
+    channel_state.remember(ch.id, 1)
+    channel_state._notes[ch.id] = ["Serial number didn't match their essential.exefs: entered `A` [Resolved]"]
+    s = summary(ch, [msg(1, MAIDY, "", [discord.Embed(title="⚠️ Serial Number Mismatch")])])
+    assert all(text.endswith("[Resolved]") for text in s.issues) and len(s.issues) == 2

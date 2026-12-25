@@ -8,6 +8,7 @@ from perms import command_with_perms
 import db
 import records
 from channel_state import helpee_id
+from helpee import HELPEE_LEFT_TITLE
 from serial import read_serial
 from constants import (
     JOIN_LEAVE_LOG_ID,
@@ -1050,7 +1051,7 @@ class ModerationCog(commands.Cog):
                 continue
 
             embed = discord.Embed(
-                title="⚠️ Helpee Left the Server",
+                title=HELPEE_LEFT_TITLE,
                 description=f"{member} (ID: {member.id}) has left the server.",
                 color=discord.Color.orange(),
             )

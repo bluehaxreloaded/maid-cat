@@ -44,6 +44,7 @@ def find_open_channel(
     return by_name
 
 
+HELPEE_LEFT_TITLE = "⚠️ Helpee Left the Server"
 REOPENED_TITLE = "🔄 Channel Reopened"  # also marks where the inactivity timer starts over
 
 

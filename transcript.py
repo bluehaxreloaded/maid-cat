@@ -14,7 +14,7 @@ import constants
 from channel_state import helpee_id
 from constants import SOAP_CHANNEL_SUFFIX, NNID_CHANNEL_SUFFIX, SOAPER_ROLE_ID, ERROR_LOG_ID
 from channel_state import RESOLVED
-from helpee import case_notes, REOPENED_TITLE
+from helpee import case_notes, HELPEE_LEFT_TITLE, REOPENED_TITLE
 from perms import _has_role_or_higher
 
 # Optional: leave ARCHIVE_TRANSCRIPT_CHANNEL_ID unset in constants.py to skip transcripts
@@ -189,6 +189,45 @@ class _Summary:
             if any((e.title or "") == INACTIVITY_TITLE for e in m.embeds):
                 self.closed_by = "inactivity"
         self._mark_resolved_mismatch(notes)
+        self.left_at, self.left_step = self._helpee_left(guild, messages, bot_id)
+
+    def _helpee_left(self, guild, messages, bot_id: int) -> tuple[datetime | None, str | None]:
+        """When the helpee left the server and how far they'd got, or (None, None) if they didn't or came back."""
+        from serial import SERIAL_RECEIVED_TITLE
+        from soap_automation import APPROVED_TITLE, ESSENTIAL_RECEIVED_TITLE, MAINTENANCE_TITLE
+
+        left = None
+        for m in messages:
+            titles = {(e.title or "") for e in m.embeds} if m.author.id == bot_id else set()
+            if HELPEE_LEFT_TITLE in titles:
+                left = m.created_at
+            elif REOPENED_TITLE in titles or m.author.id == self.helpee_id:
+                left = None  # they came back
+        if left is None or (self.helpee_id and guild.get_member(self.helpee_id)):
+            return None, None
+
+        if any(m.created_at <= left for m, _ in self.completions):
+            return left, f"after the {'transfer' if self.kind == 'NNID' else 'SOAP'} was done"
+        if self.kind == "NNID":
+            return left, "before the transfer was done"
+        reached = set()
+        for m in messages:
+            if m.author.id != bot_id:
+                continue
+            for e in m.embeds:
+                # The awaiting approval message is edited once it's approved, so that's when it happened
+                approved = e.title in (APPROVED_TITLE, MAINTENANCE_TITLE)
+                if ((m.edited_at if approved else None) or m.created_at) <= left:
+                    reached.add("approved" if approved else e.title)
+        if "approved" in reached:
+            return left, "after it was approved, before the SOAP was done"
+        if ESSENTIAL_RECEIVED_TITLE in reached:
+            # The approved message is deleted when the SOAP finishes, so with one done there's no telling
+            next_step = "the SOAP was done" if self.completions else "it was approved"
+            return left, f"after step 2 (essential.exefs), before {next_step}"
+        if SERIAL_RECEIVED_TITLE in reached:
+            return left, "after step 1 (serial number), before step 2 (essential.exefs)"
+        return left, "before step 1 (serial number)"
 
     def _mark_resolved_mismatch(self, notes: list[str]):
         """The mismatch message in the channel is its own issue, so it says [Resolved] once the case notes do."""
@@ -628,6 +667,8 @@ async def build_html(bot, channel: discord.TextChannel, messages, summary: _Summ
     closed_by = summary.closed_by
     closed_text = "for inactivity" if closed_by == "inactivity" else (f"by {_esc(closed_by.display_name)}" if closed_by else None)
     timeline = [f"<li>Opened {_time_span(_ts(channel.created_at))}</li>"]
+    if summary.left_at:
+        timeline.append(f"<li>⚠️ Helpee left {_time_span(_ts(summary.left_at))}, {_esc(summary.left_step)}</li>")
     if archived_at or summary.closed_at:
         closed_line = f"<li>Archived {_time_span(_ts(archived_at or summary.closed_at))}"
         if closed_text:
@@ -797,6 +838,8 @@ def build_embed(channel: discord.TextChannel, messages, summary: _Summary, reaso
     )
 
     timeline = [f"Opened <t:{_ts(channel.created_at)}:f>"]
+    if summary.left_at:
+        timeline.append(f"⚠️ Helpee left <t:{_ts(summary.left_at)}:f>, {summary.left_step}")
     archived = archived_at or summary.closed_at
     if archived:
         line = f"Archived <t:{_ts(archived)}:f>"
