@@ -172,6 +172,7 @@ SETUP_NOTES = (
     "Needed help getting their essential.exefs",
     "Still couldn't get their essential.exefs",
 )
+CHANGED_TO_KOREA_NOTE = "Said they changed their console to Korea"  # the SOAP helper looks for it
 UNSIGNED_NOTE = "Uploaded an essential.exefs that isn't signed by Nintendo"
 
 

@@ -6,7 +6,7 @@ from discord.ext import commands
 import constants
 import records
 from perms import command_with_perms
-from helpee import add_case_note, safe_note_text
+from helpee import CHANGED_TO_KOREA_NOTE, add_case_note, case_notes, safe_note_text
 from constants import (
     SOAPER_ROLE_ID,
     AWAITING_EMOTE_ID,
@@ -330,6 +330,36 @@ AFTER_SOAP_ERRORS = {
 }
 
 
+# Korean firmware asks for a system update while an NNID from another region is on the console, even if it's up to date
+KOREAN_UPDATE_CODE = "022-2511"
+KOREAN_UPDATE_ERROR = {
+    "title": "System Update Required (Korean Console)",
+    "description": (
+        "Consoles set to Korea show this error when they have a Nintendo Network ID from another region on them, "
+        "even if they're already up to date."
+    ),
+    "steps": [
+        "Open **System Settings** → **Other Settings** → **System Update** and install the update if there is one.",
+        "If the error is still there, [make a new NAND backup](<https://3ds.hacks.guide/godmode9-usage.html"
+        "#creating-a-nand-backup>) and save it somewhere safe.",
+        "Use GodMode9 to [remove your NNID](<https://3ds.hacks.guide/godmode9-usage.html"
+        "#removing-an-nnid-without-formatting-your-console>) without having to format your console.",
+        "Try opening the eShop again.",
+    ],
+}
+
+
+def _needs_korean_fix(channel, error_code: str) -> bool:
+    """Whether to give the helpee the Korean firmware fix: they said they changed to Korea, and haven't been given it
+    already. If it comes back after that, a Soaper takes over."""
+    if error_code != KOREAN_UPDATE_CODE:
+        return False
+    notes = case_notes(channel)
+    return any(note.startswith(CHANGED_TO_KOREA_NOTE) for note in notes) and not any(
+        KOREAN_UPDATE_ERROR["title"] in note for note in notes
+    )
+
+
 async def _soap_done(channel) -> bool:
     """Whether this channel already got a SOAP completion message."""
     try:
@@ -451,8 +481,11 @@ class ErrorCodeModal(discord.ui.Modal):
         ))
 
         if error_code in AFTER_SOAP_ERRORS and await _soap_done(interaction.channel):
-            await _send_after_soap_error(interaction, error_code, getattr(self, "target_message", None))
-            return
+            if _needs_korean_fix(interaction.channel, error_code):
+                error_info = KOREAN_UPDATE_ERROR
+            else:
+                await _send_after_soap_error(interaction, error_code, getattr(self, "target_message", None))
+                return
 
         if error_info:
             add_case_note(interaction.channel, f"Reported error code `{error_code}` ({error_info['title']})")
