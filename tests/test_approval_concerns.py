@@ -140,3 +140,13 @@ def test_console_seen_before_is_flagged():
         "Their console was uploaded by someone else",
         "Their console was seen with a different serial",
     ]
+
+
+def test_resolved_mismatch_is_not_a_concern():
+    first = "- Serial number didn't match their essential.exefs: entered `YJM101041032`"
+    again = "- Re-entered serial number still didn't match their essential.exefs: `YJM101041033`"
+    resolved = " [Resolved]"
+    assert approval_concerns(_request(**{"Case Notes": f"{first}{resolved}\n{again}{resolved}"})) == []
+    assert approval_concerns(_request(**{"Case Notes": f"{first}{resolved}\n{again}"})) == [
+        "Their serial didn't match their essential.exefs"
+    ]

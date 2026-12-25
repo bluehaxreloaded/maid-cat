@@ -4,6 +4,7 @@ import json
 import time
 from pathlib import Path
 import channel_state
+from channel_state import RESOLVED
 from constants import (
     HELPEE_ROLE_ID,
     SOAP_CHANNEL_CATEGORY_ID,
@@ -147,6 +148,33 @@ def complete_case_setup(channel: discord.TextChannel | None):
         _schedule_write(channel)
 
 
+# How the notes about getting through step 1 and step 2 start. All of them are fixed once the serial and the file
+# both check out.
+SETUP_NOTES = (
+    "Pasted an image or file into the serial number box",
+    "Entered a serial number ",
+    "Needed help finding their serial number",
+    "Still couldn't find their serial number",
+    "Serial number didn't match their essential.exefs",
+    "Re-entered serial number still didn't match",
+    "Uploaded a file that isn't an .exefs",
+    "Uploaded an invalid essential.exefs",
+    "Sent essential.exefs in the chat",
+    "Needed help getting their essential.exefs",
+    "Still couldn't get their essential.exefs",
+)
+UNSIGNED_NOTE = "Uploaded an essential.exefs that isn't signed by Nintendo"
+
+
+def resolve_setup_notes(channel: discord.TextChannel | None, signed: bool | None):
+    """The helpee's serial matches their essential.exefs, so mark what went wrong on the way there as [Resolved].
+    signed: whether the file they ended up with is signed by Nintendo, which settles an earlier one that wasn't."""
+    if _is_helpee_channel(channel):
+        channel_state.resolve_case_notes(
+            channel.id, lambda note: note.startswith(SETUP_NOTES) or (signed is True and note == UNSIGNED_NOTE)
+        )
+
+
 def reset_case_setup(channel: discord.TextChannel | None):
     """The channel setup is starting over (.reset), so hold new notes until step 2 is done again."""
     if channel is not None:
@@ -185,9 +213,20 @@ def import_old_notes_file():
 
 
 def append_case_notes(topic: str | None, notes: list[str]) -> str:
-    """Topic with the notes added under Case Notes (skipping duplicates, within Discord's topic limit)."""
+    """Topic with the notes added under Case Notes (skipping duplicates, within Discord's topic limit).
+    One already there is updated if it's been resolved, or happened again, since."""
     topic = (topic or "").rstrip()
-    new_lines = [f"- {n}" for n in notes if f"- {n}" not in topic.split("\n")]
+    lines = topic.split("\n")
+    for note in notes:
+        base = f"- {note.removesuffix(RESOLVED)}"
+        old, new = (base, base + RESOLVED) if note.endswith(RESOLVED) else (base + RESOLVED, base)
+        if old in lines and new not in lines:
+            updated = [new if line == old else line for line in lines]
+            if len("\n".join(updated)) <= TOPIC_LIMIT:
+                lines = updated
+    topic = "\n".join(lines)
+    shown = {line.removesuffix(RESOLVED) for line in lines}
+    new_lines = [f"- {n}" for n in notes if f"- {n}".removesuffix(RESOLVED) not in shown]
     if not new_lines:
         return topic
     if CASE_NOTES_HEADER not in topic:

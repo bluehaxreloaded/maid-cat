@@ -13,6 +13,7 @@ import discord
 import constants
 from channel_state import helpee_id
 from constants import SOAP_CHANNEL_SUFFIX, NNID_CHANNEL_SUFFIX, SOAPER_ROLE_ID, ERROR_LOG_ID
+from channel_state import RESOLVED
 from helpee import case_notes, REOPENED_TITLE
 from perms import _has_role_or_higher
 
@@ -148,7 +149,8 @@ class _Summary:
                 self.others.append((self.people[uid], count))
         self.helpee_messages = speakers.get(self.helpee_id, 0)
 
-        for note in case_notes(channel):
+        notes = case_notes(channel)
+        for note in notes:
             if note not in NOT_ISSUES:
                 self._issue(note, None)
 
@@ -186,6 +188,14 @@ class _Summary:
                         break
             if any((e.title or "") == INACTIVITY_TITLE for e in m.embeds):
                 self.closed_by = "inactivity"
+        self._mark_resolved_mismatch(notes)
+
+    def _mark_resolved_mismatch(self, notes: list[str]):
+        """The mismatch message in the channel is its own issue, so it says [Resolved] once the case notes do."""
+        mismatches = [n for n in notes if "didn't match their essential.exefs" in n]
+        text = ISSUE_TITLES["⚠️ Serial Number Mismatch"]
+        if text in self.issues and mismatches and all(n.endswith(RESOLVED) for n in mismatches):
+            self.issues = {t + RESOLVED if t == text else t: v for t, v in self.issues.items()}
 
     def _issue(self, text: str, message_id: int | None):
         if text in self.issues:

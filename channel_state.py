@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 import db
 
 MENTION_RE = re.compile(r"<@!?(\d+)>")
+RESOLVED = " [Resolved]"  # at the end of a case note about something that's been fixed since
 ARCHIVE_DAYS = 3  # archived channels are deleted this long after being archived
 ARCHIVE_DELETION_RE = re.compile(r"Archived\.\s*Deletion scheduled:\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*UTC\.")
 
@@ -85,11 +86,25 @@ def case_notes(channel_id: int) -> list[str]:
 
 
 def add_case_note(channel_id: int, note: str) -> bool:
-    """Save a case note. False if the channel already has it."""
+    """Save a case note. False if the channel already has it. A resolved one that happens again is open again."""
     notes = _notes.setdefault(channel_id, [])
     if note in notes:
         return False
-    notes.append(note)
+    if note + RESOLVED in notes:
+        notes[notes.index(note + RESOLVED)] = note
+    else:
+        notes.append(note)
+    _save(channel_id)
+    return True
+
+
+def resolve_case_notes(channel_id: int, is_resolved) -> bool:
+    """Mark the notes is_resolved(note) is true for with [Resolved]. Returns whether any changed."""
+    notes = _notes.get(channel_id, [])
+    changed = [n + RESOLVED if not n.endswith(RESOLVED) and is_resolved(n) else n for n in notes]
+    if changed == notes:
+        return False
+    _notes[channel_id] = changed
     _save(channel_id)
     return True
 

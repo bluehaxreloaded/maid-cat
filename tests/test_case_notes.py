@@ -89,3 +89,28 @@ def test_old_notes_file_is_moved(tmp_path, monkeypatch):
     assert not channel_state.setup_complete(11)
     assert not old.exists()
     assert (tmp_path / "case_notes.json.imported").exists()
+
+
+def test_fixed_problems_are_marked_resolved():
+    ch = channel()
+    channel_state.remember(ch.id, 1)
+    for note in ("Entered a serial number with the wrong check digit: `SJF138062035`",
+                 "Serial number didn't match their essential.exefs: entered `CJM12382538`",
+                 helpee.UNSIGNED_NOTE, "Reported error code `022-2812`"):
+        add_case_note(ch, note)
+    helpee.resolve_setup_notes(ch, signed=False)
+    assert [n.endswith(" [Resolved]") for n in case_notes(ch)] == [True, True, False, False]
+    helpee.resolve_setup_notes(ch, signed=True)
+    assert [n.endswith(" [Resolved]") for n in case_notes(ch)] == [True, True, True, False]
+    # The same thing going wrong again opens the note again instead of adding a second one
+    add_case_note(ch, "Entered a serial number with the wrong check digit: `SJF138062035`")
+    assert case_notes(ch)[0] == "Entered a serial number with the wrong check digit: `SJF138062035`"
+    assert len(case_notes(ch)) == 4
+
+
+def test_topic_note_is_updated_when_resolved():
+    topic = helpee.append_case_notes("SOAP for <@1>", ["first", "second"])
+    resolved = helpee.append_case_notes(topic, ["first [Resolved]", "second"])
+    assert topic_case_notes(resolved) == ["first [Resolved]", "second"]
+    assert helpee.append_case_notes(resolved, ["first [Resolved]", "second"]) == resolved
+    assert topic_case_notes(helpee.append_case_notes(resolved, ["first", "second"])) == ["first", "second"]

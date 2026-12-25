@@ -52,13 +52,16 @@ from serial import (
     serials_match,
     uploaded_essential_serial,
 )
+from channel_state import RESOLVED
 from helpee import (
+    UNSIGNED_NOTE,
     add_case_note,
     case_notes,
     complete_case_setup,
     helpee_id,
     member_from_topic,
     reset_case_setup,
+    resolve_setup_notes,
     safe_note_text,
     looks_like_file_data,
 )
@@ -435,7 +438,7 @@ async def _restricted_serial_text(embed: discord.Embed | None) -> str | None:
 def approval_concerns(embed: discord.Embed | None) -> list[str]:
     """What's unusual about a soap-queue request, read from its embed, so Start SOAP asks "are you sure?" first.
     Small case notes (help buttons, typos) aren't concerns; warnings, an unsigned essential.exefs, an odd region
-    code and a serial that didn't match the essential.exefs are."""
+    code and a serial that didn't match the essential.exefs are, unless that was resolved."""
     if embed is None:
         return []
     fields = {f.name: f.value or "" for f in embed.fields}
@@ -462,7 +465,10 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
         concerns.append(f"Unusual region code `{info.region_code}`")
     elif info and not info.known_region_code:
         concerns.append(f"Region code `{info.region_code}` isn't one we know")
-    if "didn't match their essential.exefs" in fields.get("Case Notes", ""):
+    if any(
+        "didn't match their essential.exefs" in note and not note.endswith(RESOLVED)
+        for note in fields.get("Case Notes", "").splitlines()
+    ):
         concerns.append("Their serial didn't match their essential.exefs")
     if "the same region as their serial" in fields.get("Case Notes", ""):
         concerns.append("They said they changed to the region their serial is already from")
@@ -1574,6 +1580,10 @@ class SerialNumberModal(discord.ui.Modal):
                 color=discord.Color.green(),
             )
             await interaction.followup.send(embed=wait_embed)
+            if file_serial:
+                resolve_setup_notes(
+                    interaction.channel, essential_signed(interaction.channel.id, helpee_id(interaction.channel))
+                )
             complete_case_setup(interaction.channel)  # step 1 and step 2 are done now
             # A Soaper can enter the corrected serial for the helpee, so the request is always about the helpee
             member = await member_from_topic(interaction.channel) or interaction.user
@@ -1870,7 +1880,7 @@ class EssentialUploadModal(discord.ui.DesignerModal):
 
         # Not required, but Soapers should know if the file wasn't signed by Nintendo
         if secinfo_signed(essential["secinfo"]) is False:
-            add_case_note(interaction.channel, "Uploaded an essential.exefs that isn't signed by Nintendo")
+            add_case_note(interaction.channel, UNSIGNED_NOTE)
 
         # Only the known files are kept, so nothing else that was in the upload gets stored
         clean = rebuild_essential(essential)
@@ -1916,6 +1926,8 @@ class EssentialUploadModal(discord.ui.DesignerModal):
                 color=discord.Color.green(),
             )
             await interaction.followup.send(embed=received_embed)
+            if entered:
+                resolve_setup_notes(interaction.channel, essential_signed(interaction.channel.id, interaction.user.id))
             complete_case_setup(interaction.channel)  # step 1 and step 2 are done now
             # Post to soap-queue first so the awaiting approval message can link to it
             queue_message = await post_to_soap_queue(interaction.channel, interaction.user)
