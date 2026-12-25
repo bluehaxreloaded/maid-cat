@@ -249,7 +249,9 @@ def target_help_embed() -> discord.Embed:
             "- If you reach the HOME Menu or GodMode9 is not listed in the chainloader, GodMode9 is not installed. Please redo [Finalizing Setup](<https://3ds.hacks.guide/finalizing-setup>).\n"
             "- The file is copied to the `gm9/out` folder on the root of your SD card.\n"
             "- If there is more than one `essential.exefs` in `gm9/out`, delete all of them and copy it again.\n"
-            "- The serial number is on the sticker on your console: 2-3 letters followed by 8 or 9 digits."
+            "- The serial number is on the sticker on your console: 2-3 letters followed by 8 or 9 digits. If you can't read "
+            "it, boot into GodMode9 and open `[2:] SYSNAND TWLN` → `sys` → `log` → `inspect.log` with "
+            "`Open in Textviewer`. The serial number is in there."
         ),
         color=discord.Color.blue(),
     )
@@ -335,10 +337,12 @@ async def take_target(channel: discord.TextChannel, user: discord.abc.User, clea
         delete_target(channel.id)  # they never saw step 2, so let them upload it again
         raise
     await close_prompt(channel, TargetUploadView)
+    await records.log_restricted_nnid_serial(channel, user, "target", {in_file, entered or in_file})
 
 
 async def take_source(
-    channel: discord.TextChannel, user: discord.abc.User, found: dict[str, bytes], serial: str, target: bytes
+    channel: discord.TextChannel, user: discord.abc.User, found: dict[str, bytes], serial: str, target: bytes,
+    entered: str | None = None,
 ):
     """Both consoles' files are in, so post them and let the NNIDers know. Call with the lock held."""
     target_serial = serial_from_secinfo(read_essential(target)["secinfo"])
@@ -363,6 +367,7 @@ async def take_source(
         if secinfo_signed(essential["secinfo"]) is False:
             add_case_note(channel, "Source console's essential.exefs isn't signed by Nintendo")
     await close_prompt(channel, SourceUploadView)
+    await records.log_restricted_nnid_serial(channel, user, "source", {serial, entered or serial})
 
 
 async def receive_from_transporter(channel: discord.TextChannel, user: discord.abc.User, data: bytes):
@@ -561,7 +566,7 @@ class SourceUploadModal(_UploadModal):
             title="📤 SOURCE: your NNID is on this one NOW",
             file_label="essential.exefs, OTP.bin or .json",
             file_help="From the console your NNID is on NOW. You can add its other files too.",
-            serial_help="Only needed if you're uploading an OTP.bin.",
+            serial_help="Recommended if you can find it. Needed if you're uploading an OTP.bin.",
             max_files=10,
             serial_required=False,
         )
@@ -576,7 +581,7 @@ class SourceUploadModal(_UploadModal):
                 await _ask_target_again(channel, user)
                 return
             serial = check_source(found, unknown, entered, target)
-            await take_source(channel, user, found, serial, target)
+            await take_source(channel, user, found, serial, target, entered)
             if unknown:
                 names = ", ".join(f"`{safe_note_text(n, 40)}`" for n in unknown)
                 await interaction.followup.send(f"We didn't recognize {names}, so it was left out.", ephemeral=True)

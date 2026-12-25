@@ -1066,6 +1066,36 @@ async def log_restricted_attempt(guild: discord.Guild, user, kind: str, how: str
         print(f"Could not log a restricted user's channel attempt: {e}")
 
 
+async def log_restricted_nnid_serial(channel: discord.TextChannel, user, which: str, serials: set[str]):
+    """Tell Staff a console in an NNID transfer has a restricted serial. Nothing is shown in the channel, where the
+    helpee would see it. which is target or source."""
+    import constants
+
+    log_id = getattr(constants, "BAN_LOG_ID", None) or getattr(constants, "SOAP_LOG_ID", None)
+    log = channel.guild.get_channel(log_id) if log_id else None
+    seen = set()
+    for serial in sorted(serials):
+        restriction = await active_serial_restriction(serial)
+        if not restriction or log is None or serial_base(serial) in seen:
+            continue
+        seen.add(serial_base(serial))
+        embed = discord.Embed(
+            title="⛔ Restricted Serial in an NNID Channel",
+            description=f"{user.mention} uploaded their **{which}** console's file in {channel.mention}.",
+            color=discord.Color.red(),
+            timestamp=datetime.now(timezone.utc),
+        )
+        embed.add_field(name="Serial Number", value=f"`{serial}`", inline=True)
+        if restriction.get("moderator_id"):
+            embed.add_field(name="Restricted by", value=f"<@{restriction['moderator_id']}>", inline=True)
+        embed.add_field(name="Reason", value=(restriction.get("reason") or "No reason given")[:1024], inline=False)
+        embed.set_footer(text="The helpee hasn't been told")
+        try:
+            await log.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException as e:
+            print(f"Could not log a restricted serial in #{channel.name}: {e}")
+
+
 # ---------- SOAP limits ----------
 
 # Each limit is a rolling window, e.g. week is any 7 days in a row

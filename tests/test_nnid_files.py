@@ -66,7 +66,11 @@ def room(tmp_path, monkeypatch):
     async def nothing(*a, **k):
         pass
 
-    room.send = send
+    async def restricted(channel, user, which, serials):
+        room.checked.append((which, serials))
+
+    room.send, room.checked = send, []
+    monkeypatch.setattr(nf.records, "log_restricted_nnid_serial", restricted)
     monkeypatch.setattr(nf, "close_prompt", close)
     monkeypatch.setattr(nf.records, "update_channel", update)
     monkeypatch.setattr(nf, "record_console_of", nothing)
@@ -127,6 +131,40 @@ def test_both_essentials_are_posted_renamed(room):
     # Sending again doesn't post them twice
     submit(room, nf.SourceUploadModal, Upload("essential.exefs", SOURCE))
     assert len(room.posts) == 2 and "already have your files" in room.told[0]
+
+
+def test_both_serials_are_checked_for_restrictions(room):
+    submit(room, nf.TargetUploadModal, Upload("essential.exefs", TARGET), serial="CJM12382538", anyway=True)
+    submit(room, nf.SourceUploadModal, Upload("OTP.bin", OTHER_OTP), serial=SOURCE_SERIAL)
+    assert room.checked == [("target", {TARGET_SERIAL, "CJM12382538"}), ("source", {SOURCE_SERIAL})]
+
+
+def test_restricted_serial_only_goes_to_the_log(monkeypatch):
+    import constants
+    import records
+
+    sent = []
+
+    async def send(embed, allowed_mentions):
+        sent.append(embed)
+
+    async def restriction(serial):
+        return {"reason": "Sold it", "moderator_id": 7} if serial.startswith(SOURCE_SERIAL) else None
+
+    monkeypatch.setattr(constants, "BAN_LOG_ID", 50, raising=False)
+    monkeypatch.setattr(records, "active_serial_restriction", restriction)
+    guild = SimpleNamespace(get_channel=lambda i: SimpleNamespace(send=send) if i == 50 else None)
+    channel = SimpleNamespace(guild=guild, name="a-nnid", mention="<#10>")  # it can't be posted in
+    user = SimpleNamespace(mention="<@1>")
+
+    async def run():
+        await records.log_restricted_nnid_serial(channel, user, "target", {TARGET_SERIAL})
+        await records.log_restricted_nnid_serial(channel, user, "source", {SOURCE_SERIAL, SOURCE_SERIAL + "7"})
+
+    asyncio.run(run())
+    assert len(sent) == 1  # once, with or without the check digit
+    assert "**source**" in sent[0].description and "<#10>" in sent[0].description
+    assert [f.value for f in sent[0].fields] == [f"`{SOURCE_SERIAL}`", "<@7>", "Sold it"]
 
 
 def test_otp_with_serial_and_extras(room):
