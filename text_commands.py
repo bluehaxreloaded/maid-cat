@@ -5,6 +5,7 @@ from discord.ext import commands
 from discord.ext.bridge import BridgeOption
 import records
 import constants
+import transporter
 from channel_state import helpee_id
 from serial import find_serial_embed
 from constants import (
@@ -464,7 +465,8 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
     )
     @soap_channels_only()
     async def nocomputer(self, ctx):
-        pair_code = await records.unused_pair_code()
+        saved_code = await records.channel_pair_code(ctx.channel.id)
+        pair_code = saved_code or await records.unused_pair_code()
         try:
             path = Path(__file__).parent / "assets" / "transporter-cia.webp"
             file = discord.File(fp=path, filename="transporter-cia.webp")
@@ -477,7 +479,11 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                     "**4.** Select Bluehax Transporter from the HOME Menu.\n"
                     "**5.** Press A and type in the following Pair Code, then press OK.\n"
                     "- This is your Pair Code: **" + pair_code + "**\n"
-                    "**6.** Let us know when it has been submitted and you have powered off your console."
+                    + (
+                        "**6.** Once it's submitted, power off your console. We'll send a message here when we get it."
+                        if transporter.enabled()
+                        else "**6.** Let us know when it has been submitted and you have powered off your console."
+                    )
                 ),
                 color=discord.Color.blue(),
             )
@@ -486,7 +492,8 @@ class TextCommandsCog(commands.Cog):  # temp until dynamic stuff is ready
                 text="If you have questions or issues, let us know. "
             )
             await ctx.respond(file=file, embed=embed)
-            await records.update_channel(ctx.channel, pair_code=pair_code, pair_code_at=records.now())
+            if not saved_code:
+                await records.update_channel(ctx.channel, pair_code=pair_code, pair_code_at=records.now())
         except FileNotFoundError as e:
             print(f"Error: Could not find assets/transporter-cia.webp - {e}")
             await ctx.respond("Could not get Bluehax Transporter QR code.")

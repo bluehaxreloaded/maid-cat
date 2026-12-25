@@ -7,6 +7,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 from discord.ext import commands, tasks
 from discord.ext.bridge import BridgeOption
+import channel_state
 import constants
 import db
 import records
@@ -249,13 +250,10 @@ def after_hours_embed() -> discord.Embed:
     return embed
 
 
-async def send_awaiting_approval(
-    interaction: discord.Interaction, queue_message: discord.Message | None = None
-):
+async def send_awaiting_approval(guild: discord.Guild, send, queue_message: discord.Message | None = None):
     """The awaiting approval message. The after hours notice comes from auto_approve_later, and only if the
     request wasn't approved without a Soaper."""
-    wait = await wait_estimate(interaction.guild)
-    await interaction.followup.send(embed=awaiting_approval_embed(interaction.guild, queue_message, wait))
+    await send(embed=awaiting_approval_embed(guild, queue_message, await wait_estimate(guild)))
 
 
 async def send_after_hours_notice(channel: discord.TextChannel):
@@ -1526,6 +1524,19 @@ class SerialNumberModal(discord.ui.Modal):
         await interaction.response.defer()
         # The file from the mismatched upload; if it's gone (e.g. after a restart) they'll be asked for it again
         pending = load_pending(interaction.channel.id) if interaction.channel else None
+        if pending and not self.correction:
+            # Sent with Transporter before step 1, so there was no serial to check it against until now
+            file_serial = serial_from_secinfo(read_essential(pending[1])["secinfo"])
+            if not serials_match(serial, file_serial):
+                add_case_note(
+                    interaction.channel,
+                    f"Serial number didn't match their essential.exefs: entered `{serial}`, "
+                    f"the file has `{safe_note_text(file_serial, 20)}`",
+                )
+                await interaction.followup.send(
+                    content=interaction.user.mention, embed=serial_mismatch_embed(), view=SerialMismatchView()
+                )
+                return
         if self.correction and interaction.channel:
             if pending:
                 file_serial = serial_from_secinfo(read_essential(pending[1])["secinfo"])
@@ -1584,21 +1595,36 @@ class SerialNumberModal(discord.ui.Modal):
                 resolve_setup_notes(
                     interaction.channel, essential_signed(interaction.channel.id, helpee_id(interaction.channel))
                 )
-            complete_case_setup(interaction.channel)  # step 1 and step 2 are done now
             # A Soaper can enter the corrected serial for the helpee, so the request is always about the helpee
             member = await member_from_topic(interaction.channel) or interaction.user
-            # Post to soap-queue first so the awaiting approval message can link to it
-            queue_message = await post_to_soap_queue(interaction.channel, member)
-            start_eshop_check(queue_message, interaction.channel.id, member.id)
-            await send_awaiting_approval(interaction, queue_message)
-            start_auto_approve(interaction.channel, member, queue_message)
+            await finish_setup(interaction.channel, member, interaction.followup.send)
             return
 
         if serial_region_group(info) in ASKED_SERIAL_REGIONS and not self.correction:
             await interaction.followup.send(embed=region_question_embed(), view=RegionChangedView())
             return
-        # Step 2: Ask for essential.exefs
-        await interaction.followup.send(embed=step2_embed(), view=EssentialUploadView())
+        await ask_for_essential(interaction)
+
+
+async def ask_for_essential(interaction: discord.Interaction):
+    """Step 2, skipped if the file already came in through Transporter. Its serial was checked when step 1 was
+    answered."""
+    channel = interaction.channel
+    if channel_state.setup_complete(channel.id) and load_essential(channel.id, helpee_id(channel)) is not None:
+        return  # came in while they were answering, so their request is already posted
+    pending = load_pending(channel.id)
+    entered = await entered_serial(channel) if pending else None
+    if entered and serials_match(entered, serial_from_secinfo(read_essential(pending[1])["secinfo"])):
+        try:
+            store_essential(channel.id, *pending)
+        except OSError as e:
+            print(f"Could not store essential.exefs for #{channel.name}: {e}")  # ask for the file again below
+        else:
+            resolve_setup_notes(channel, essential_signed(channel.id, pending[0]))
+            member = await member_from_topic(channel) or interaction.user
+            await finish_setup(channel, member, interaction.followup.send)
+            return
+    await interaction.followup.send(embed=step2_embed(), view=EssentialUploadView())
 
 
 def step2_embed() -> discord.Embed:
@@ -1676,7 +1702,7 @@ class RegionChangedView(discord.ui.View):
                     interaction.channel,
                     f"Said they changed their console to {region}, the same region as their serial",
                 )
-            await interaction.followup.send(embed=step2_embed(), view=EssentialUploadView())
+            await ask_for_essential(interaction)
 
         return callback
 
@@ -1812,6 +1838,150 @@ class SerialNumberFollowUpView(discord.ui.View):
             )
 
 
+async def finish_setup(channel: discord.TextChannel, member: discord.abc.User, send):
+    """Steps 1 and 2 are done: post the request to soap-queue and tell the helpee it's awaiting approval."""
+    complete_case_setup(channel)
+    # Post to soap-queue first so the awaiting approval message can link to it
+    queue_message = await post_to_soap_queue(channel, member)
+    start_eshop_check(queue_message, channel.id, member.id)
+    await send_awaiting_approval(channel.guild, send, queue_message)
+    start_auto_approve(channel, member, queue_message)
+
+
+async def accept_essential(
+    channel: discord.TextChannel, user: discord.abc.User, data: bytes, filename: str, send, tell_helpee,
+    from_transporter: bool = False,
+) -> bool:
+    """Check a helpee's essential.exefs, however it was sent, then save it and post their request.
+    send posts in the channel, and tell_helpee(text) tells only the helpee when it can.
+    False if the file couldn't be used, so they need to send it again."""
+    # Make sure it's a real essential.exefs and not just a file with that name
+    try:
+        essential = read_essential(data)
+    except InvalidEssential as e:
+        add_case_note(channel, f"Uploaded an invalid essential.exefs ({e})")
+        await tell_helpee(
+            "The file we got from Bluehax Transporter isn't a valid `essential.exefs`. "
+            "Please let us know so we can help you send it again."
+            if from_transporter
+            else "That file isn't a valid `essential.exefs`. It may be damaged or incomplete. "
+            "Please copy `essential.exefs` from your console again and upload the new file."
+        )
+        return False
+
+    # Which console it's from, so soap-queue can tell when the same console comes back for someone else
+    await record_console_of(channel.id, user.id, essential)
+
+    # Not required, but Soapers should know if the file wasn't signed by Nintendo
+    if secinfo_signed(essential["secinfo"]) is False:
+        add_case_note(channel, UNSIGNED_NOTE)
+
+    # Only the known files are kept, so nothing else that was in the upload gets stored
+    clean = rebuild_essential(essential)
+    file_serial = serial_from_secinfo(essential["secinfo"])
+    await records.update_channel(
+        channel,
+        essential_filename=filename[:255],
+        essential_uploaded_at=records.now(),
+        exefs_serial=file_serial,
+    )
+    is_soap = records.channel_kind(channel) != "NNID"  # an NNID channel has no serial step or soap-queue request
+    entered = await entered_serial(channel) if is_soap else None
+    if entered and not serials_match(entered, file_serial):
+        add_case_note(
+            channel,
+            f"Serial number didn't match their essential.exefs: entered `{safe_note_text(entered, 20)}`, "
+            f"the file has `{safe_note_text(file_serial, 20)}`",
+        )
+        # Not stored yet: it's held apart until the serial is corrected.
+        # It still replaces any earlier upload, so the old file isn't used by mistake.
+        try:
+            save_pending(channel.id, user.id, clean)
+            delete_essential(channel.id)
+        except OSError as e:
+            print(f"Could not hold essential.exefs for #{channel.name}: {e}")
+        await send(content=user.mention, embed=serial_mismatch_embed(), view=SerialMismatchView())
+        return True
+
+    # Transporter can be used before step 1, so hold the file until there's a serial to check it against
+    needs_serial = from_transporter and is_soap and not entered
+    try:
+        (save_pending if needs_serial else store_essential)(channel.id, user.id, clean)
+    except OSError as e:
+        print(f"Could not store essential.exefs for #{channel.name}: {e}")
+        await tell_helpee(
+            "Could not save your file. Please let us know so we can help you send it again."
+            if from_transporter
+            else "Could not save your file. Please try uploading it again."
+        )
+        return False
+    name = filename.replace("`", "'")
+    source = "Sent with Bluehax Transporter" if from_transporter else f"`{name}`"
+    received_embed = discord.Embed(
+        title=ESSENTIAL_RECEIVED_TITLE,
+        description=f"📎 {source} | {len(clean) / 1024:.1f} KB",
+        color=discord.Color.green(),
+    )
+    if needs_serial:
+        received_embed.description += "\n\nWe still need your serial number. Please enter it in step 1 above."
+    if from_transporter:
+        await send(content=user.mention, embed=received_embed)
+    else:
+        await send(embed=received_embed)
+    if needs_serial or not is_soap:
+        return True
+    if entered:
+        resolve_setup_notes(channel, essential_signed(channel.id, user.id))
+    await finish_setup(channel, user, send)
+    return True
+
+
+async def disable_upload_prompts(channel: discord.TextChannel):
+    """Turn off the upload buttons after the file came in through Transporter instead."""
+    async for message in channel.history(limit=50):
+        if message.author.id != channel.guild.me.id:
+            continue
+        ids = {getattr(c, "custom_id", None) for row in message.components for c in getattr(row, "children", [])}
+        for view_class, custom_id in ((EssentialUploadView, "essential_upload"), (EssentialFollowUpView, "essential_followup_upload")):
+            if custom_id in ids:
+                view = view_class()
+                for item in view.children:
+                    item.disabled = True
+                try:
+                    await message.edit(view=view)
+                except discord.HTTPException:
+                    pass
+
+
+async def receive_from_transporter(channel: discord.TextChannel, data: bytes):
+    """An essential.exefs sent with Bluehax Transporter using this channel's pair code. It goes through the same
+    checks as one uploaded here, so /essential, soap-queue and /performsoap all use it the same way."""
+    member = await member_from_topic(channel)
+    if member is None:
+        print(f"Got an essential.exefs from Transporter for #{channel.name}, but its helpee isn't in the server")
+        return
+    # After .reset the setup isn't complete anymore, so a new file is wanted even with the old one still saved
+    done = channel_state.setup_complete(channel.id) or records.channel_kind(channel) == "NNID"
+    if done and load_essential(channel.id, member.id) is not None:
+        # A pair code is only 4 digits, so it can't replace a file that's already been accepted
+        await channel.send(
+            f"{member.mention} We already have your `essential.exefs`, so the one just sent with Bluehax Transporter "
+            "wasn't used. If you need to replace it, let us know."
+        )
+        return
+    accepted = await accept_essential(
+        channel,
+        member,
+        data,
+        "essential.exefs",
+        channel.send,
+        lambda text: channel.send(f"{member.mention} {text}"),
+        from_transporter=True,
+    )
+    if accepted:
+        await disable_upload_prompts(channel)
+
+
 class EssentialUploadModal(discord.ui.DesignerModal):
     """Modal for uploading essential.exefs."""
 
@@ -1863,77 +2033,16 @@ class EssentialUploadModal(discord.ui.DesignerModal):
         except InvalidEssential:
             data = b""  # reported below like any other invalid file
 
-        # Make sure it's a real essential.exefs and not just a file with that name
-        try:
-            essential = read_essential(data)
-        except InvalidEssential as e:
-            add_case_note(interaction.channel, f"Uploaded an invalid essential.exefs ({e})")
-            await interaction.followup.send(
-                "That file isn't a valid `essential.exefs`. It may be damaged or incomplete. "
-                "Please copy `essential.exefs` from your console again and upload the new file.",
-                ephemeral=True,
-            )
-            return
-
-        # Which console it's from, so soap-queue can tell when the same console comes back for someone else
-        await record_console_of(interaction.channel.id, interaction.user.id, essential)
-
-        # Not required, but Soapers should know if the file wasn't signed by Nintendo
-        if secinfo_signed(essential["secinfo"]) is False:
-            add_case_note(interaction.channel, UNSIGNED_NOTE)
-
-        # Only the known files are kept, so nothing else that was in the upload gets stored
-        clean = rebuild_essential(essential)
-        await records.update_channel(
+        accepted = await accept_essential(
             interaction.channel,
-            essential_filename=attachment.filename[:255],
-            essential_uploaded_at=records.now(),
-            exefs_serial=serial_from_secinfo(essential["secinfo"]),
+            interaction.user,
+            data,
+            attachment.filename,
+            interaction.followup.send,
+            lambda text: interaction.followup.send(text, ephemeral=True),
         )
-        entered = await entered_serial(interaction.channel) if interaction.channel else None
-        file_serial = serial_from_secinfo(essential["secinfo"])
-        if entered and not serials_match(entered, file_serial):
-            add_case_note(
-                interaction.channel,
-                f"Serial number didn't match their essential.exefs: entered `{safe_note_text(entered, 20)}`, "
-                f"the file has `{safe_note_text(file_serial, 20)}`",
-            )
-            # Not stored yet: it's held apart until the serial is corrected.
-            # It still replaces any earlier upload, so the old file isn't used by mistake.
-            try:
-                save_pending(interaction.channel.id, interaction.user.id, clean)
-                delete_essential(interaction.channel.id)
-            except OSError as e:
-                print(f"Could not hold essential.exefs for #{interaction.channel.name}: {e}")
-            await interaction.followup.send(
-                content=interaction.user.mention,
-                embed=serial_mismatch_embed(),
-                view=SerialMismatchView(),
-            )
-        else:
-            try:
-                store_essential(interaction.channel.id, interaction.user.id, clean)
-            except OSError as e:
-                print(f"Could not store essential.exefs for #{interaction.channel.name}: {e}")
-                await interaction.followup.send(
-                    "Could not save your file. Please try uploading it again.", ephemeral=True
-                )
-                return
-            name = attachment.filename.replace("`", "'")
-            received_embed = discord.Embed(
-                title=ESSENTIAL_RECEIVED_TITLE,
-                description=f"📎 `{name}` | {len(clean) / 1024:.1f} KB",
-                color=discord.Color.green(),
-            )
-            await interaction.followup.send(embed=received_embed)
-            if entered:
-                resolve_setup_notes(interaction.channel, essential_signed(interaction.channel.id, interaction.user.id))
-            complete_case_setup(interaction.channel)  # step 1 and step 2 are done now
-            # Post to soap-queue first so the awaiting approval message can link to it
-            queue_message = await post_to_soap_queue(interaction.channel, interaction.user)
-            start_eshop_check(queue_message, interaction.channel.id, interaction.user.id)
-            await send_awaiting_approval(interaction, queue_message)
-            start_auto_approve(interaction.channel, interaction.user, queue_message)
+        if not accepted:
+            return
 
         # Disable buttons on the upload prompt message
         if self.prompt_message_id and interaction.channel:

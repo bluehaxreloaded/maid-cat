@@ -65,6 +65,10 @@ MIGRATIONS: list[str] = [
        ('🎮 Discord servers', 'Pretendo Network', 'https://discord.gg/EwRMBN7eJy', UTC_TIMESTAMP())""",
     # 8: support link headings in title case
     "UPDATE support_links SET section = '🎮 Discord Servers' WHERE section = '🎮 Discord servers'",
+    # 9: uploads from Bluehax Transporter are handed to their channel once each
+    """ALTER TABLE channels
+       ADD COLUMN transporter_at DATETIME NULL
+           COMMENT 'upload time of the last Bluehax Transporter file picked up for this channel' AFTER pair_code_at""",
 ]
 
 

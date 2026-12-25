@@ -722,6 +722,27 @@ async def unused_pair_code() -> str:
     return random.choice(free or [f"{random.randint(0, 9999):04d}"])
 
 
+async def channel_pair_code(channel_id: int) -> str | None:
+    """The pair code an open channel already has, so running .nocomputer again doesn't break one in use.
+    None if it's been given to another channel since, which can happen when an old channel is reopened."""
+    if not db.enabled():
+        return None
+    try:
+        row = await asyncio.wait_for(
+            db.fetchone(
+                """SELECT pair_code FROM channels c WHERE channel_id = %s AND NOT EXISTS (
+                       SELECT 1 FROM channels o WHERE o.pair_code = c.pair_code AND o.channel_id <> c.channel_id
+                       AND o.pair_code_at >= c.pair_code_at)""",
+                (channel_id,),
+            ),
+            timeout=3,
+        )
+    except Exception as e:
+        print(f"Could not check the channel's pair code: {e!r}")
+        return None
+    return row["pair_code"] if row else None
+
+
 # ---------- soap-queue ----------
 
 @quiet

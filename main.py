@@ -33,6 +33,7 @@ bot.load_extension("status_board")
 bot.load_extension("unknown_errors")
 bot.load_extension("support_links")
 bot.load_extension("eshop_maintenance")
+bot.load_extension("transporter")
 
 
 @bot.event  # actually show things on error

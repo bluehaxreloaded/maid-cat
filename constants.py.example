@@ -42,6 +42,7 @@ DATABASE = {"host": "127.0.0.1", "port": 3306, "user": "", "password": "", "data
 
 # files
 ESSENTIALS_DIR = "~/essentials" # folder outside the repo where essential.exefs files are stored, must match ESSENTIALS_DIR in soap-cat's .env
+TRANSPORTER_DIR = None # folder Bluehax Transporter's server saves uploads in (its "essentials" folder), which Maidy must be able to read; leave unset to turn off picking them up
 
 # Nintendo's public key for checking essential.exefs signatures; leave unset to skip the check.
 # Copy SECINFO_RETAIL_N from soap-cat's ~/.3ds/ctr_constants.json (it isn't kept in this repo)
