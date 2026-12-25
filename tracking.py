@@ -48,6 +48,7 @@ CHANNEL_MENTION_RE = re.compile(r"^<#(\d{15,20})>$")
 ID_RE = re.compile(r"^\d{15,20}$")
 CONSOLE_ID_RE = re.compile(r"^[0-9a-fA-F]{6,64}$")
 CONSOLE_SIGHTINGS_SHOWN = 8
+TRANSFER_WAITS_SHOWN = 5
 
 
 def console_query(text: str) -> dict:
@@ -466,6 +467,7 @@ class TrackingCog(commands.Cog):
             return await self._reply(ctx, content=f"Could not read the database: {e}")
         limit = await records.soap_limit_for(user) if row and row["soap_count"] else None
         consoles = await records.console_lookup(user_ids=(user.id,)) or []
+        waits = await records.transfer_waits(user_id=user.id) or []
 
         guild = getattr(ctx, "guild", None)
         member = guild.get_member(user.id) if guild else None
@@ -563,6 +565,15 @@ class TrackingCog(commands.Cog):
                 lines.append(" · ".join(bits))
             heading = "Transfer History" + (f" (latest {len(transfers)} of {total})" if total > len(transfers) else "")
             embed.add_field(name=heading, value="\n".join(lines)[:1024], inline=False)
+
+        if waits:
+            lines = [
+                (f"`{w['serial']}`" if w["serial"] else "No serial") + f" · {records.wait_text(w)}"
+                for w in sorted(waits, key=records.still_waiting, reverse=True)[:TRANSFER_WAITS_SHOWN]
+            ]
+            if len(waits) > TRANSFER_WAITS_SHOWN:
+                lines.append(f"...and {len(waits) - TRANSFER_WAITS_SHOWN} more, see .cooldown")
+            embed.add_field(name="System Transfer", value="\n".join(lines), inline=False)
 
         if restrictions:
             lines = []
@@ -695,6 +706,9 @@ class TrackingCog(commands.Cog):
             + f" · {len(consoles)} console{'s' if len(consoles) != 1 else ''}"
             + (" (the most recent)" if len(consoles) >= records.CONSOLE_LOOKUP_LIMIT else ""),
         )
+        waits = await records.transfer_waits(
+            serials=tuple(r["serial"] for c in consoles[:6] for r in c["sightings"] if r["serial"])
+        ) or []
         for c in consoles[:6]:
             sightings = c["sightings"]
             people = {r["user_id"] for r in sightings}
@@ -709,6 +723,9 @@ class TrackingCog(commands.Cog):
             elif heading and color == discord.Color.blue():
                 color = discord.Color.orange()
             lines = [" · ".join(heading)] if heading else []
+            # A console seen with more than one serial waits for the latest system transfer on any of them
+            if soaped := [w for w in waits if w["serial_base"] in serials]:
+                lines.append(records.wait_text(max(soaped, key=lambda w: w["last_transfer"] or datetime.min)))
             for r in sightings[:CONSOLE_SIGHTINGS_SHOWN]:
                 bits = [f"<@{r['user_id']}>" + (" ⛔" if r["restricted"] else "")]
                 if r["serial"]:

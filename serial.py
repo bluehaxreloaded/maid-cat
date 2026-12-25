@@ -296,6 +296,9 @@ class SerialCog(commands.Cog):
         else:
             embed.add_field(name="Transfers", value="None on record.", inline=False)
 
+        for wait in await records.transfer_waits(serials=(info.serial,)) or []:
+            embed.add_field(name="System Transfer", value=records.wait_text(wait), inline=False)
+
         requests = report.get("requests") or []
         if requests:
             requesters = {r["user_id"] for r in requests}
