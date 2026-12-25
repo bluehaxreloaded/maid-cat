@@ -33,8 +33,10 @@ def check_eshop(console: str) -> dict:
     helpers.CtrSoapCheckRegister(soap_device)
     return {
         "has_account": soap_device.account_status != "U",
+        "status": soap_device.account_status,
         "region": soap_device.region,
         "country": soap_device.country,
+        "language": soap_device.language,
         "expired": bool(soap_device.register_expired) if soap_device.account_status != "U" else False,
         "console_region": json.loads(console).get("region"),
     }

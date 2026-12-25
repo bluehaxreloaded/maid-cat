@@ -36,6 +36,7 @@ bot.load_extension("support_links")
 bot.load_extension("eshop_maintenance")
 bot.load_extension("transporter")
 bot.load_extension("transfer_wait")
+bot.load_extension("console_check")
 
 
 @bot.event  # actually show things on error

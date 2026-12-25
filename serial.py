@@ -186,10 +186,14 @@ class SerialCog(commands.Cog):
     @command_with_perms(
         min_role="Soaper",
         name="validateserial",
-        aliases=["checkserial", "serialvalidate"],
+        aliases=["serialvalidate"],
         help="Checks a 3DS serial number, or this channel's serial if none is given",
     )
     async def validateserial(self, ctx, *, serial: str = None):
+        await self.check_serial(ctx, serial)
+
+    async def check_serial(self, ctx, serial: str | None, missing: str | None = None):
+        """Check a serial, or the channel's. missing is what to say when there's none. Also used by .checkconsole."""
         file_serial = None
         if not serial:
             # No serial given, so check this channel's: the one entered in step 1 and the one in its essential.exefs
@@ -197,7 +201,7 @@ class SerialCog(commands.Cog):
             serial = await entered_serial(ctx.channel) or file_serial
             if not serial:
                 await ctx.respond(
-                    "No serial number found in this channel. Use `.validateserial <serial>` to check one.",
+                    missing or "No serial number found in this channel. Use `.validateserial <serial>` to check one.",
                     ephemeral=True,
                 )
                 return
