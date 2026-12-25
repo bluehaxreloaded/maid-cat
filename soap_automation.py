@@ -51,6 +51,7 @@ from serial import (
     find_serial_embed,
     read_serial,
     serials_match,
+    system_region,
     uploaded_essential_serial,
 )
 from channel_state import RESOLVED
@@ -62,6 +63,7 @@ from helpee import (
     helpee_id,
     member_from_topic,
     reset_case_setup,
+    resolve_notes,
     resolve_setup_notes,
     safe_note_text,
     looks_like_file_data,
@@ -72,6 +74,8 @@ WELCOME_TITLE = "🧼 Welcome to your SOAP Channel!"
 STEP1_TITLE = "1️⃣ Please provide your serial number"
 STEP2_TITLE = "2️⃣ Upload your essential.exefs file"
 REGION_QUESTION_TITLE = "🌍 Which region did you change your console to?"
+NOT_CHANGED_NOTE = "Said they haven't region changed their console"
+UNSURE_REGION_NOTE = "Wasn't sure which region they changed their console to"
 ESSENTIAL_RECEIVED_TITLE = "✅ essential.exefs received"
 
 SOAP_REQUEST_COOLDOWN = 15  # seconds before the same essential.exefs can be sent to soap-cat again
@@ -470,8 +474,13 @@ def approval_concerns(embed: discord.Embed | None) -> list[str]:
         for note in fields.get("Case Notes", "").splitlines()
     ):
         concerns.append("Their serial didn't match their essential.exefs")
-    if "the same region as their serial" in fields.get("Case Notes", ""):
-        concerns.append("They said they changed to the region their serial is already from")
+    for text, concern in (
+        ("the same region as their serial", "They said they changed to the region their serial is already from"),
+        (NOT_CHANGED_NOTE, "They said they haven't region changed their console"),
+        (UNSURE_REGION_NOTE, "They aren't sure which region they changed to"),
+    ):
+        if any(text in note and not note.endswith(RESOLVED) for note in fields.get("Case Notes", "").splitlines()):
+            concerns.append(concern)
     if POSSIBLE_ALT_FIELD in fields:
         concerns.append("They could be an alt of a restricted user")
     console = fields.get(CONSOLE_FIELD, "")
@@ -1609,7 +1618,7 @@ class SerialNumberModal(discord.ui.Modal):
             return
 
         if serial_region_group(info) in ASKED_SERIAL_REGIONS and not self.correction:
-            await interaction.followup.send(embed=region_question_embed(), view=RegionChangedView())
+            await interaction.followup.send(embed=region_question_embed(info), view=RegionChangedView())
             return
         await ask_for_essential(interaction)
 
@@ -1654,43 +1663,80 @@ def step2_embed() -> discord.Embed:
     )
 
 
-# The regions a console is usually changed to, and the serial region letters already locked to that region.
-# Brazil (B) and Middle East / Southeast Asia (S) consoles are region locked to North America.
-CHANGED_REGIONS = {"Europe": "EAU", "Japan": "J", "USA": "WBS"}
+# Every region a console can be changed to: its system region, the letter its version number ends in, and its flag.
+# The first three are the usual ones.
+CHANGED_REGIONS = {
+    "USA": ("USA", "U", "🇺🇸"),
+    "Europe": ("EUR", "E", "🇪🇺"),
+    "Japan": ("JPN", "J", "🇯🇵"),
+    "Korea": ("KOR", "K", "🇰🇷"),
+    "Taiwan": ("TWN", "T", "🇹🇼"),
+    "China": ("CHN", "C", "🇨🇳"),
+}
+USUAL_REGIONS = ("USA", "Europe", "Japan")
 # Only US and European consoles are asked; those are the ones people mistakenly think need a SOAP
 ASKED_SERIAL_REGIONS = ("USA", "Europe")
 
 
 def serial_region_group(info) -> str | None:
-    """Europe, Japan or USA for a serial from one of those regions, else None (the question isn't asked)."""
-    if info is None or not info.known_region_code:
-        return None
-    letter = info.region_code[0]
-    return next((name for name, letters in CHANGED_REGIONS.items() if letter in letters), None)
+    """The CHANGED_REGIONS name of the region a serial is from, or None if the serial doesn't say."""
+    region = system_region(info)
+    return next((name for name, (code, _, _) in CHANGED_REGIONS.items() if code == region), None)
 
 
-def region_question_embed() -> discord.Embed:
-    return discord.Embed(
+def region_question_embed(info) -> discord.Embed:
+    embed = discord.Embed(
         title=REGION_QUESTION_TITLE,
-        description="Pick the region your console is set to now, after the region change.",
+        description=(
+            f"Your serial number says your console was originally **{serial_region_group(info)}**. "
+            "Pick the region it's set to **now**, after the region change."
+        ),
         color=discord.Color.blue(),
+    )
+    embed.add_field(
+        name="How to check",
+        value=(
+            "Open System Settings and look at the version number on the top screen, like `11.17.0-50U`. "
+            "The last letter is your region now:\n"
+            + "\n".join(f"{flag} `{letter}` {name}" for name, (_, letter, flag) in CHANGED_REGIONS.items())
+        ),
+        inline=False,
+    )
+    return embed
+
+
+def not_changed_embed() -> discord.Embed:
+    return discord.Embed(
+        title="🔒 Your console needs to be region changed first",
+        description=(
+            "A SOAP is only for consoles that have been region changed. To change yours, follow "
+            "https://3ds.hacks.guide/region-changing.html\n\n"
+            "Once that's done, pick your new region above to continue. "
+            "If you don't want to change your region, you don't need a SOAP. Let us know here if you have questions."
+        ),
+        color=discord.Color.orange(),
     )
 
 
 class RegionChangedView(discord.ui.View):
-    """Asked after the serial. A console "changed" to the region its serial is already from needs a Soaper's look,
-    so that answer adds a case note (which also stops auto-approve). Either way the helpee goes on to step 2."""
+    """Asked after the serial. An answer that needs a Soaper's look adds a case note, which also stops auto-approve.
+    Every answer goes on to step 2 except "I haven't changed it", which leaves the question open for afterwards."""
 
     def __init__(self):
         super().__init__(timeout=None)
-        for name in CHANGED_REGIONS:
-            button = discord.ui.Button(
-                label=name, style=discord.ButtonStyle.primary, custom_id=f"region_changed_{name.lower()}"
-            )
-            button.callback = self._make_callback(name)
-            self.add_item(button)
+        for name, (_, _, flag) in CHANGED_REGIONS.items():
+            usual = name in USUAL_REGIONS
+            style = discord.ButtonStyle.primary if usual else discord.ButtonStyle.secondary
+            self._add_answer(name, name.lower(), flag, style, 0 if usual else 1, self._region_picked)
+        grey = discord.ButtonStyle.secondary
+        self._add_answer("I haven't changed it", "no", "❌", grey, 2, self._not_changed)
+        self._add_answer("I'm not sure", "unsure", "❓", grey, 2, self._not_sure)
 
-    def _make_callback(self, region: str):
+    def _add_answer(self, label: str, key: str, emoji: str, style: discord.ButtonStyle, row: int, answered):
+        button = discord.ui.Button(
+            label=label, emoji=emoji, style=style, custom_id=f"region_changed_{key}", row=row
+        )
+
         async def callback(interaction: discord.Interaction):
             helpee = helpee_id(interaction.channel)
             if helpee is not None and interaction.user.id != helpee:
@@ -1698,21 +1744,47 @@ class RegionChangedView(discord.ui.View):
                     "Only the person this channel was opened for can answer this.", ephemeral=True
                 )
                 return
-            view = RegionChangedView()
-            for item in view.children:
-                item.disabled = True
-                if item.custom_id == f"region_changed_{region.lower()}":
-                    item.style = discord.ButtonStyle.success
-            await interaction.response.edit_message(view=view)
-            info = read_serial(await entered_serial(interaction.channel) or "")
-            if serial_region_group(info) == region:
-                add_case_note(
-                    interaction.channel,
-                    f"Said they changed their console to {region}, the same region as their serial",
-                )
-            await ask_for_essential(interaction)
+            await answered(interaction, label, button.custom_id)
 
-        return callback
+        button.callback = callback
+        self.add_item(button)
+
+    @staticmethod
+    async def _close(interaction: discord.Interaction, picked: str):
+        """Gray out the question, with their answer in green."""
+        view = RegionChangedView()
+        for item in view.children:
+            item.disabled = True
+            if item.custom_id == picked:
+                item.style = discord.ButtonStyle.success
+        await interaction.response.edit_message(view=view)
+
+    async def _region_picked(self, interaction: discord.Interaction, region: str, picked: str):
+        await self._close(interaction, picked)
+        resolve_notes(interaction.channel, lambda note: note == NOT_CHANGED_NOTE)
+        info = read_serial(await entered_serial(interaction.channel) or "")
+        if serial_region_group(info) == region:
+            add_case_note(
+                interaction.channel,
+                f"Said they changed their console to {region}, the same region as their serial",
+            )
+        elif region not in USUAL_REGIONS:
+            add_case_note(interaction.channel, f"Said they changed their console to {region}")
+        await ask_for_essential(interaction)
+
+    async def _not_sure(self, interaction: discord.Interaction, _label: str, picked: str):
+        await self._close(interaction, picked)
+        add_case_note(interaction.channel, UNSURE_REGION_NOTE)
+        await ask_for_essential(interaction)
+
+    async def _not_changed(self, interaction: discord.Interaction, _label: str, picked: str):
+        view = RegionChangedView()
+        for item in view.children:
+            if item.custom_id == picked:
+                item.disabled = True  # the rest stay open for once they've changed it
+        await interaction.response.edit_message(view=view)
+        add_case_note(interaction.channel, NOT_CHANGED_NOTE)
+        await interaction.followup.send(embed=not_changed_embed())
 
 
 class SerialNumberCheckView(discord.ui.View):

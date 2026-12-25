@@ -59,6 +59,18 @@ def test_same_region_change_is_a_concern():
     ]
 
 
+def test_region_answers_that_are_concerns():
+    from soap_automation import NOT_CHANGED_NOTE, UNSURE_REGION_NOTE
+
+    def concerns(note):
+        return approval_concerns(_request(**{"Case Notes": f"- {note}"}))
+
+    assert concerns(NOT_CHANGED_NOTE) == ["They said they haven't region changed their console"]
+    assert concerns(f"{NOT_CHANGED_NOTE} [Resolved]") == []
+    assert concerns(UNSURE_REGION_NOTE) == ["They aren't sure which region they changed to"]
+    assert concerns("Said they changed their console to Korea") == []
+
+
 def test_serial_region_group():
     from serial import read_serial
     from soap_automation import serial_region_group
@@ -67,7 +79,7 @@ def test_serial_region_group():
     assert serial_region_group(read_serial("YJM12345678")) == "Japan"
     assert serial_region_group(read_serial("SEF12345678")) == "Europe"
     assert serial_region_group(read_serial("SAF12345678")) == "Europe"
-    assert serial_region_group(read_serial("SKF12345678")) is None
+    assert serial_region_group(read_serial("SKF12345678")) == "Korea"
     assert serial_region_group(read_serial("CB12345678")) == "USA"
     assert serial_region_group(read_serial("CS12345678")) == "USA"
 

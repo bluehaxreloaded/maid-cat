@@ -149,6 +149,14 @@ def complete_case_setup(channel: discord.TextChannel | None):
         _schedule_write(channel)
 
 
+def resolve_notes(channel: discord.TextChannel | None, is_resolved):
+    """Mark the case notes is_resolved(note) is true for with [Resolved]."""
+    if not _is_helpee_channel(channel):
+        return
+    if channel_state.resolve_case_notes(channel.id, is_resolved) and channel_state.setup_complete(channel.id):
+        _schedule_write(channel)
+
+
 # How the notes about getting through step 1 and step 2 start. All of them are fixed once the serial and the file
 # both check out.
 SETUP_NOTES = (
