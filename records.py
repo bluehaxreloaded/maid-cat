@@ -185,6 +185,9 @@ async def refresh_soaper_counts(soaper_id: int):
 
 # ---------- transfers ----------
 
+SYSTEM_TRANSFER_DAYS = 7  # a console can only system transfer once in this many days
+
+
 @quiet
 async def record_transfer(
     guild: discord.Guild | None,
@@ -303,7 +306,7 @@ async def recently_recorded(channel_id: int, kind: str, minutes: int = 10) -> bo
 
 
 @quiet
-async def recent_system_transfer(serial: str | None, days: int = 7) -> datetime | None:
+async def recent_system_transfer(serial: str | None, days: int = SYSTEM_TRANSFER_DAYS) -> datetime | None:
     """When this serial last had a SOAP with a system transfer, if it was in the last few days. A SOAP run again
     soon after one comes back as a lottery, but the console is still on the system transfer cooldown."""
     base = serial_base(serial)
@@ -315,6 +318,48 @@ async def recent_system_transfer(serial: str | None, days: int = 7) -> datetime 
         (base, days),
     )
     return utc(row["at"]) if row and row["at"] else None
+
+
+@quiet
+async def transfer_waits(*, user_id: int | None = None, serials: tuple[str, ...] = ()) -> list[dict] | None:
+    """The SOAPed consoles of a user, or the ones with these serials: [{serial, serial_base, last_soap,
+    last_transfer}], most recent SOAP first. last_transfer is None if every SOAP was a lottery. A user's console
+    counts SOAPs it had for other people too, since the wait is on the console."""
+    if user_id is not None:
+        where = """(user_id = %s OR serial_base IN
+                       (SELECT serial_base FROM transfers WHERE user_id = %s AND kind = 'SOAP'))"""
+        # SOAPs without a serial can't be told apart, so only the user's own count
+        params = (user_id, user_id)
+    else:
+        params = tuple({base for s in serials if (base := serial_base(s))})
+        if not params:
+            return []
+        where = f"serial_base IN ({', '.join(['%s'] * len(params))})"
+    return await db.fetchall(
+        f"""SELECT serial_base, MAX(serial) AS serial, MAX(completed_at) AS last_soap,
+                   MAX(CASE WHEN outcome = 'transfer' THEN completed_at END) AS last_transfer
+            FROM transfers WHERE kind = 'SOAP' AND {where}
+            GROUP BY serial_base ORDER BY last_soap DESC""",
+        params,
+    ) or []
+
+
+def _transfer_ready(wait: dict) -> datetime | None:
+    return wait["last_transfer"] + timedelta(days=SYSTEM_TRANSFER_DAYS) if wait["last_transfer"] else None
+
+
+def still_waiting(wait: dict) -> bool:
+    """Whether a console from transfer_waits can't system transfer yet."""
+    ready = _transfer_ready(wait)
+    return ready is not None and ready > now()
+
+
+def wait_text(wait: dict) -> str:
+    """When a console from transfer_waits can system transfer, in the reader's own time zone."""
+    if not still_waiting(wait):
+        return "✅ Can system transfer now"
+    at = int(_transfer_ready(wait).replace(tzinfo=timezone.utc).timestamp())
+    return f"⏳ Can system transfer <t:{at}:R>, on <t:{at}:f>"
 
 
 # ---------- serial restrictions ----------

@@ -978,6 +978,7 @@ class SoapHelperDropdown(discord.ui.Select):
                     "**After a SOAP lottery:**\n"
                     "If you won the SOAP lottery (SOAP complete message was yellow), you can do a system "
                     "transfer *right away* - no waiting required.\n\n"
+                    "Use `/cooldown` to see exactly when your console is ready.\n\n"
                     "**To perform a system transfer:**\n"
                     "Use the System Transfer feature in System Settings → Other Settings → System Transfer. Make sure both consoles are "
                     "charged and connected to Wi-Fi."
